@@ -494,27 +494,6 @@ function sendAiError(res, error) {
 app.get('/api/health', (_req, res) => res.json({ ok: true, timestamp: new Date().toISOString() }));
 app.get('/api/ai/status', (_req, res) => res.json({ enabled: !!process.env.GEMINI_API_KEY }));
 
-app.post('/api/ai/draft', requireAuth, aiLimiter, async (req, res) => {
-  const title = aiText(req.body?.title, 120);
-  const description = aiText(req.body?.description, 1000);
-  if (!description) return res.status(400).json({ error: 'Add a short description first.' });
-
-  try {
-    const suggestion = await ai.draftReport({
-      title,
-      description,
-      category: AI_CATEGORIES.includes(req.body?.category) ? req.body.category : '',
-      area: aiText(req.body?.area, 80),
-      landmark: aiText(req.body?.landmark, 120),
-      language: validAiLanguage(req.body?.language),
-      categories: AI_CATEGORIES
-    });
-    res.json(suggestion);
-  } catch (error) {
-    sendAiError(res, error);
-  }
-});
-
 app.post('/api/ai/translate', requireAuth, aiLimiter, async (req, res) => {
   const title = aiText(req.body?.title, 120);
   const description = aiText(req.body?.description, 1000);

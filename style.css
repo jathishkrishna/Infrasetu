@@ -1450,7 +1450,7 @@ h1, h2, h3, p, .page-title, .complaint-card-title { overflow-wrap: anywhere; }
   background: var(--ink-100); color: var(--ink-700);
 }
 
-/* ---------- AI report writing, photo suggestions, and translation ---------- */
+/* ---------- AI photo suggestions and translation ---------- */
 .report-ai-panel {
   padding: 16px;
   border: 1px solid var(--brand-200, #b7e4d0);
@@ -1472,6 +1472,29 @@ h1, h2, h3, p, .page-title, .complaint-card-title { overflow-wrap: anywhere; }
 }
 .report-ai-result > strong { color: var(--brand-800); font-size: 13px; }
 .report-ai-actions button:disabled { opacity: .55; cursor: not-allowed; }
+
+.password-input-wrap { position: relative; width: 100%; }
+.password-input-wrap .form-input { width: 100%; padding-right: 74px; }
+.password-visibility-toggle {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  transform: translateY(-50%);
+  min-width: 50px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--brand-700);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.password-visibility-toggle:hover { background: var(--brand-50); }
+.password-visibility-toggle:focus-visible { outline: 3px solid var(--brand-400); outline-offset: 2px; }
+body.dark .password-visibility-toggle { color: #ffb16f; }
+body.dark .password-visibility-toggle:hover { background: #3a332c; }
 
 @media (max-width: 600px) {
   .report-ai-actions { align-items: stretch; }

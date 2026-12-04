@@ -1497,26 +1497,25 @@ function renderReportPage() {
           </div>
 
           <div class="report-ai-panel" style="margin: -4px 0 24px;">
-            <div style="font-weight: 800; color: var(--ink-800);">✨ AI writing, translation & photo help</div>
+            <div style="font-weight: 800; color: var(--ink-800);">✨ Translation & photo assistance</div>
             <p id="reportAiStatus" style="margin: 5px 0 12px; font-size: 12px; color: var(--ink-500);">
-              Choose a language for AI suggestions. You can review and edit everything before submitting.
+              Translate your description or get suggestions based on an uploaded photo. Review everything before submitting.
             </p>
             <div class="report-ai-actions">
               <label class="report-ai-language">
-                <span>Help language</span>
+                <span>Translation language</span>
                 <select id="reportAiLanguage" class="form-select">
                   <option value="English">English</option>
                   <option value="Kannada">ಕನ್ನಡ · Kannada</option>
                   <option value="Tulu">ತುಳು · Tulu</option>
                 </select>
               </label>
-              <button id="aiDraftBtn" class="btn btn-ghost btn-sm" type="button" disabled>✨ Improve report</button>
               <button id="aiTranslateBtn" class="btn btn-ghost btn-sm" type="button" disabled>↔ Translate text</button>
             </div>
             <small style="display:block; margin-top:10px; color:var(--ink-500); line-height:1.5;">
-              AI sends the report text or selected photo to the configured AI service. Review suggestions for accuracy. Kannada and Tulu translations may need a human check.
+              Your report text or selected photo is sent to the configured AI service when you request help. Review suggestions for accuracy; Kannada and Tulu translations may need a human check.
             </small>
-            <div id="reportAiDraftResult"></div>
+            <div id="reportAiTranslationResult"></div>
             <input id="reportDescriptionEnglish" type="hidden" value="">
           </div>
 
@@ -1896,30 +1895,27 @@ function renderReportPage() {
     renderUploadPreviews();
   };
 
-  // AI writing, photo suggestions, and translation. Suggestions stay editable and never
-  // change a report until the resident presses the apply button.
-  const aiSuggestions = { draft: null, translation: null, photo: null };
+  // Translation and photo suggestions stay editable and never change a report until
+  // the resident presses the apply button.
+  const aiSuggestions = { translation: null, photo: null };
   let aiEnabled = false;
   let aiBusy = false;
   const aiStatus = document.getElementById('reportAiStatus');
   const aiLanguage = document.getElementById('reportAiLanguage');
-  const aiDraftBtn = document.getElementById('aiDraftBtn');
   const aiTranslateBtn = document.getElementById('aiTranslateBtn');
   const aiAnalyzePhotoBtn = document.getElementById('aiAnalyzePhotoBtn');
 
   function updateAIButtons() {
     const hasText = !!(document.getElementById('reportDescription')?.value.trim() || document.getElementById('reportTitle')?.value.trim());
-    const hasDescription = !!document.getElementById('reportDescription')?.value.trim();
     const hasPhoto = selectedFiles.some(file => file.type && file.type.startsWith('image/'));
     if (aiLanguage) aiLanguage.disabled = !aiEnabled || aiBusy;
-    if (aiDraftBtn) aiDraftBtn.disabled = !aiEnabled || aiBusy || !hasDescription;
     if (aiTranslateBtn) aiTranslateBtn.disabled = !aiEnabled || aiBusy || !hasText;
     if (aiAnalyzePhotoBtn) aiAnalyzePhotoBtn.disabled = !aiEnabled || aiBusy || !hasPhoto;
   }
 
   function showAiSuggestion(kind, suggestion) {
     aiSuggestions[kind] = suggestion;
-    const target = document.getElementById(kind === 'photo' ? 'reportAiPhotoResult' : 'reportAiDraftResult');
+    const target = document.getElementById(kind === 'photo' ? 'reportAiPhotoResult' : 'reportAiTranslationResult');
     if (!target) return;
     const categoryHtml = suggestion.suggestedCategory ? `
       <div style="margin-top:8px; font-size:12px;"><b>Suggested category:</b> ${escapeHtml(suggestion.suggestedCategory)}</div>` : '';
@@ -1929,7 +1925,7 @@ function renderReportPage() {
       <div style="margin-top:10px; font-size:12px; color:var(--ink-600);"><b>English version for staff:</b><br><span style="white-space:pre-wrap;">${escapeHtml(suggestion.descriptionEnglish)}</span></div>` : '';
     target.innerHTML = `
       <div class="report-ai-result">
-        <strong>${kind === 'photo' ? 'Photo suggestions' : (kind === 'translation' ? 'Translation' : 'Report draft')}</strong>
+        <strong>${kind === 'photo' ? 'Photo suggestions' : 'Translation'}</strong>
         ${suggestion.title ? `<div style="margin-top:8px; font-size:13px;"><b>Title:</b> ${escapeHtml(suggestion.title)}</div>` : ''}
         ${suggestion.description ? `<div style="margin-top:6px; font-size:13px; white-space:pre-wrap;"><b>Description:</b> ${escapeHtml(suggestion.description)}</div>` : ''}
         ${categoryHtml}${observationHtml}${englishHtml}
@@ -1983,22 +1979,6 @@ function renderReportPage() {
     }
   }
 
-  aiDraftBtn?.addEventListener('click', () => runAiAction(aiDraftBtn, 'Improving…', async () => {
-    const result = await apiRequest('/api/ai/draft', {
-      method: 'POST',
-      body: JSON.stringify({
-        title: document.getElementById('reportTitle')?.value || '',
-        description: document.getElementById('reportDescription')?.value || '',
-        category: selectedCategory,
-        area: document.getElementById('reportArea')?.value || '',
-        landmark: document.getElementById('reportLandmark')?.value || '',
-        language: aiLanguage?.value || 'English'
-      })
-    });
-    showAiSuggestion('draft', result);
-    return result;
-  }));
-
   aiTranslateBtn?.addEventListener('click', () => runAiAction(aiTranslateBtn, 'Translating…', async () => {
     const result = await apiRequest('/api/ai/translate', {
       method: 'POST',
@@ -2038,8 +2018,8 @@ function renderReportPage() {
     aiEnabled = !!enabled;
     if (aiStatus) {
       aiStatus.textContent = aiEnabled
-        ? 'AI is ready. Suggestions do not submit the report; review and edit them first.'
-        : 'AI helpers are not enabled on this server yet. Add GEMINI_API_KEY to the server settings to turn them on.';
+        ? 'Translation and photo assistance are ready. Review and edit suggestions before using them.'
+        : 'Translation and photo assistance are not enabled on this server. You can still submit your report normally.';
     }
     updateAIButtons();
   }).catch(() => {
@@ -3425,6 +3405,20 @@ window.handleNotificationClick = async (notifId, compId) => {
 // ============================================================
 // PAGE: PROFILE (/profile)
 // ============================================================
+function bindPasswordVisibility(root) {
+  root?.querySelectorAll('[data-password-toggle]').forEach(button => {
+    button.addEventListener('click', () => {
+      const input = root.querySelector(`#${button.getAttribute('data-password-toggle')}`);
+      if (!input) return;
+      const showPassword = input.type === 'password';
+      input.type = showPassword ? 'text' : 'password';
+      button.textContent = showPassword ? 'Hide' : 'Show';
+      button.setAttribute('aria-label', `${showPassword ? 'Hide' : 'Show'} password`);
+      button.setAttribute('aria-pressed', String(showPassword));
+    });
+  });
+}
+
 async function renderProfilePage() {
   const app = document.getElementById('app');
 
@@ -3469,7 +3463,10 @@ async function renderProfilePage() {
 
           <div style="margin-bottom: 20px;">
             <label style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Change Password (leave blank to keep current)</label>
-            <input id="profilePasswordInput" type="password" class="form-input" placeholder="Enter new password (optional)">
+            <div class="password-input-wrap">
+              <input id="profilePasswordInput" type="password" class="form-input" placeholder="Enter new password (optional)">
+              <button class="password-visibility-toggle" type="button" data-password-toggle="profilePasswordInput" aria-controls="profilePasswordInput" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
           </div>
 
           <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--ink-100); padding-top: 20px;">
@@ -3479,6 +3476,8 @@ async function renderProfilePage() {
       </div>
     </div>
   `;
+
+  bindPasswordVisibility(app);
 
   document.getElementById('profileUpdateForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -3528,7 +3527,10 @@ function renderLoginPage(loginType = 'citizen') {
 
           <div style="margin-bottom: 20px;">
             <label style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Password</label>
-            <input id="loginPassword" type="password" class="form-input" placeholder="••••••••" required>
+            <div class="password-input-wrap">
+              <input id="loginPassword" type="password" class="form-input" placeholder="••••••••" required>
+              <button class="password-visibility-toggle" type="button" data-password-toggle="loginPassword" aria-controls="loginPassword" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
           </div>
 
           <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">
@@ -3544,6 +3546,8 @@ function renderLoginPage(loginType = 'citizen') {
       </div>
     </div>
   `;
+
+  bindPasswordVisibility(app);
 
   document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -3605,7 +3609,10 @@ function renderRegisterPage() {
 
           <div style="margin-bottom: 22px;">
             <label style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Password <sup>*</sup></label>
-            <input id="regPassword" type="password" class="form-input" placeholder="Create secure password" required minlength="6">
+            <div class="password-input-wrap">
+              <input id="regPassword" type="password" class="form-input" placeholder="Create secure password" required minlength="6">
+              <button class="password-visibility-toggle" type="button" data-password-toggle="regPassword" aria-controls="regPassword" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
           </div>
 
           <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">
@@ -3619,6 +3626,8 @@ function renderRegisterPage() {
       </div>
     </div>
   `;
+
+  bindPasswordVisibility(app);
 
   document.getElementById('registerForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
