@@ -132,7 +132,8 @@ const state = {
   activeMap: null,
   activeCluster: null,
   activeHeat: null,
-  heatEnabled: false
+  heatEnabled: false,
+  navIdx: 0
 };
 
 // ============================================================
@@ -513,16 +514,17 @@ function navigate(url, pushState = true) {
     if (p0 === '/map') {
       url = '/admin/map' + (url.includes('?') ? '?' + url.split('?')[1] : '');
       pushState = false;
-      window.history.replaceState({}, '', url);
+      window.history.replaceState({ idx: state.navIdx }, '', url);
     } else if (['/', '/home', '/report', '/complaints', '/my-complaints'].includes(p0)) {
       url = '/admin';
       pushState = false;
-      window.history.replaceState({}, '', url);
+      window.history.replaceState({ idx: state.navIdx }, '', url);
     }
   }
   if (!url.split('?')[0].startsWith('/track')) stopTrackAutoRefresh();
   if (pushState) {
-    window.history.pushState({}, '', url);
+    state.navIdx += 1;
+    window.history.pushState({ idx: state.navIdx }, '', url);
   }
   state.currentRoute = url;
 
@@ -601,6 +603,18 @@ function updateNavActiveState(url) {
 
 // Global click delegation for internal routing
 document.addEventListener('click', (e) => {
+  const aboutLink = e.target.closest('a[href="#why-infrasetu"]');
+  if (aboutLink) {
+    const currentPath = window.location.pathname;
+    if (currentPath !== '/' && currentPath !== '/home') {
+      e.preventDefault();
+      navigate('/');
+      setTimeout(() => {
+        document.getElementById('why-infrasetu')?.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
+    }
+    return;
+  }
   const link = e.target.closest('a[data-link]') || e.target.closest('a[href^="/"]');
   if (link && !link.hasAttribute('target') && !link.hasAttribute('download')) {
     const href = link.getAttribute('href');
@@ -611,9 +625,29 @@ document.addEventListener('click', (e) => {
   }
 });
 
-window.addEventListener('popstate', () => {
+window.addEventListener('popstate', (e) => {
+  state.navIdx = (e.state && typeof e.state.idx === 'number') ? e.state.idx : 0;
   navigate(window.location.pathname + window.location.search, false);
 });
+
+window.goBack = (fallback = '/') => {
+  if (state.navIdx > 0) {
+    window.history.back();
+    return;
+  }
+  const target = (state.user?.role === 'admin' && fallback === '/') ? '/admin' : fallback;
+  navigate(target);
+};
+
+function renderBackBar(fallback = '/', label = 'Back') {
+  return `
+    <div class="page-back-bar">
+      <button type="button" class="page-back-btn" onclick="goBack('${fallback}')" aria-label="Go back">
+        <span aria-hidden="true">←</span> ${escapeHtml(label)}
+      </button>
+    </div>
+  `;
+}
 
 // Close dropdowns on outside click
 document.addEventListener('click', (e) => {
@@ -1345,8 +1379,9 @@ function renderReportPage() {
   if (!state.user) {
     state.postLoginRedirect = '/report' + window.location.search;
     app.innerHTML = `
-      <div class="container narrow" style="padding: 60px 0;">
-        <div class="card" style="text-align: center; padding: 48px 28px; border-radius: var(--radius-xl);">
+      <div class="container narrow" style="padding: 24px 0 60px;">
+        ${renderBackBar('/')}
+        <div class="card" style="text-align: center; padding: 48px 28px; border-radius: var(--radius-xl); margin-top: 16px;">
           <div style="font-size: 40px; margin-bottom: 12px;">🔐</div>
           <span class="eyebrow">SIGN IN REQUIRED</span>
           <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 28px; font-weight: 800; margin: 10px 0;">
@@ -1370,6 +1405,7 @@ function renderReportPage() {
 
   app.innerHTML = `
     <div class="container narrow">
+      ${renderBackBar('/')}
       <div class="page-header">
         <span class="eyebrow">NEW CIVIC COMPLAINT</span>
         <h1 class="page-title">Report an Issue</h1>
@@ -2292,6 +2328,7 @@ async function renderTrackPage(complaintId) {
   const app = document.getElementById('app');
   app.innerHTML = `
     <div class="container narrow">
+      ${renderBackBar(state.user?.role === 'admin' ? '/admin' : '/')}
       <div class="page-header">
         <span class="eyebrow">REAL-TIME CIVIC TRACKING</span>
         <h1 class="page-title">Track Complaint Status</h1>
@@ -2677,6 +2714,7 @@ async function renderComplaintsPage(queryParams = new URLSearchParams()) {
 
   app.innerHTML = `
     <div class="container">
+      ${renderBackBar('/')}
       <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
         <div>
           <span class="eyebrow">MANGALURU PUBLIC BOARD</span>
@@ -2814,6 +2852,7 @@ async function renderMapPage(queryParams = new URLSearchParams()) {
   const app = document.getElementById('app');
   app.innerHTML = `
     <div class="container wide">
+      ${renderBackBar(state.user?.role === 'admin' ? '/admin' : '/')}
       <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 14px;">
         <div>
           <span class="eyebrow">GEOSPATIAL INFRASTRUCTURE INTELLIGENCE</span>
@@ -3162,8 +3201,9 @@ async function renderMyComplaintsPage() {
 
   if (!state.user) {
     app.innerHTML = `
-      <div class="container narrow" style="padding: 60px 0;">
-        <div class="card" style="text-align: center; padding: 48px 24px;">
+      <div class="container narrow" style="padding: 24px 0 60px;">
+        ${renderBackBar('/')}
+        <div class="card" style="text-align: center; padding: 48px 24px; margin-top: 16px;">
           <div style="font-size: 40px; margin-bottom: 12px;">📁</div>
           <h2 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 26px; font-weight: 800; margin: 8px 0;">
             Sign in to view My Complaints
@@ -3183,6 +3223,7 @@ async function renderMyComplaintsPage() {
 
   app.innerHTML = `
     <div class="container">
+      ${renderBackBar('/')}
       <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
         <div>
           <span class="eyebrow">CITIZEN DASHBOARD</span>
@@ -3325,9 +3366,12 @@ async function renderNotificationsPage() {
 
   if (!state.user) {
     app.innerHTML = `
-      <div class="container narrow" style="padding: 60px 0; text-align: center;">
-        <h2>Please sign in to view notifications</h2>
-        <a class="btn btn-primary" href="/login" data-link>Sign In</a>
+      <div class="container narrow" style="padding: 24px 0 60px;">
+        ${renderBackBar('/')}
+        <div style="padding: 36px 0; text-align: center;">
+          <h2>Please sign in to view notifications</h2>
+          <a class="btn btn-primary" href="/login" data-link>Sign In</a>
+        </div>
       </div>
     `;
     return;
@@ -3335,6 +3379,7 @@ async function renderNotificationsPage() {
 
   app.innerHTML = `
     <div class="container narrow">
+      ${renderBackBar(state.user?.role === 'admin' ? '/admin' : '/')}
       <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end;">
         <div>
           <span class="eyebrow">UPDATES & ALERTS</span>
@@ -3439,6 +3484,7 @@ async function renderProfilePage() {
 
   app.innerHTML = `
     <div class="container narrow">
+      ${renderBackBar(state.user?.role === 'admin' ? '/admin' : '/')}
       <div class="page-header">
         <span class="eyebrow">USER SETTINGS</span>
         <h1 class="page-title">Citizen Profile</h1>
@@ -3522,7 +3568,7 @@ function renderLoginPage(loginType = 'citizen') {
   app.innerHTML = `
     <div class="container narrow" style="padding: 60px 0;">
       <div class="card login-card" style="max-width: 460px; margin: auto; padding: 40px; border-radius: var(--radius-xl);">
-        <a class="login-back-link" href="/" data-link aria-label="Back to home">← Back to home</a>
+        <a class="login-back-link" href="/" onclick="event.preventDefault(); goBack('/');" aria-label="Go back">← Back</a>
         <div style="text-align: center; margin-bottom: 28px;">
           <span class="brand-mark" style="margin: 0 auto 14px; width: 48px; height: 48px; font-size: 18px;">IS</span>
           <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800; margin: 0 0 6px;">${adminLogin ? 'Admin Sign In' : 'Citizen Sign In'}</h1>
@@ -3594,7 +3640,8 @@ function renderRegisterPage() {
   const app = document.getElementById('app');
   app.innerHTML = `
     <div class="container narrow" style="padding: 60px 0;">
-      <div class="card" style="max-width: 480px; margin: auto; padding: 40px; border-radius: var(--radius-xl);">
+      <div class="card login-card" style="max-width: 480px; margin: auto; padding: 40px; border-radius: var(--radius-xl);">
+        <a class="login-back-link" href="/" onclick="event.preventDefault(); goBack('/');" aria-label="Go back">← Back</a>
         <div style="text-align: center; margin-bottom: 28px;">
           <span class="brand-mark" style="margin: 0 auto 14px; width: 48px; height: 48px; font-size: 18px;">IS</span>
           <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800; margin: 0 0 6px;">Create Citizen Account</h1>
@@ -3737,8 +3784,9 @@ async function renderAdminDashboardPage() {
 
   if (!state.user || state.user.role !== 'admin') {
     app.innerHTML = `
-      <div class="container narrow" style="padding: 60px 0; text-align: center;">
-        <div class="card" style="padding: 40px;">
+      <div class="container narrow" style="padding: 24px 0 60px;">
+        ${renderBackBar('/')}
+        <div class="card" style="padding: 40px; margin-top: 16px; text-align: center;">
           <div style="font-size: 36px; margin-bottom: 10px;">🔒</div>
           <h2>Municipal Staff Authorization Required</h2>
           <p style="color: var(--ink-500); margin-bottom: 20px;">You must sign in as an authorized Municipal Officer or Administrator to access the administrative console.</p>
@@ -3751,6 +3799,7 @@ async function renderAdminDashboardPage() {
 
   app.innerHTML = `
     <div class="container">
+      ${renderBackBar('/admin')}
       <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 14px;">
         <div>
           <span class="eyebrow">MCC MUNICIPAL ADMINISTRATION</span>
@@ -3911,14 +3960,12 @@ async function renderAdminComplaintsPage() {
 
   app.innerHTML = `
     <div class="container">
+      ${renderBackBar('/admin')}
       <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 14px;">
         <div>
           <span class="eyebrow">MUNICIPAL DESK</span>
           <h1 class="page-title">Manage Complaints Queue</h1>
           <p class="page-subtitle">Verify, assign officers, update statuses, add progress notes, and certify resolution evidence.</p>
-        </div>
-        <div style="display: flex; gap: 10px;">
-          <a class="btn btn-ghost" href="/admin" data-link>← Back to Dashboard</a>
         </div>
       </div>
 
@@ -4281,13 +4328,13 @@ async function renderAdminAnalyticsPage() {
 
   app.innerHTML = `
     <div class="container">
+      ${renderBackBar('/admin')}
       <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 14px;">
         <div>
           <span class="eyebrow">DATA INTELLIGENCE</span>
           <h1 class="page-title">Municipal Analytics & Insights</h1>
           <p class="page-subtitle">Civic problem density, department efficiency, and SLA compliance metrics.</p>
         </div>
-        <a class="btn btn-ghost" href="/admin" data-link>← Back to Admin Console</a>
       </div>
 
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 30px;">
@@ -4403,15 +4450,18 @@ async function renderAdminAnalyticsPage() {
 function render404Page() {
   const app = document.getElementById('app');
   app.innerHTML = `
-    <div class="container narrow" style="padding: 80px 0; text-align: center;">
-      <div style="font-size: 64px; margin-bottom: 12px;">🗺️</div>
-      <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 36px; font-weight: 800; margin: 0 0 10px;">Page Not Found</h1>
-      <p style="color: var(--ink-500); font-size: 16px; max-width: 440px; margin: 0 auto 28px;">
-        The requested civic portal link does not exist or may have been moved.
-      </p>
-      <div style="display: flex; justify-content: center; gap: 12px;">
-        <a class="btn btn-primary" href="/" data-link>Return to Home</a>
-        <a class="btn btn-ghost" href="/track" data-link>Track a Complaint</a>
+    <div class="container narrow" style="padding: 24px 0 80px;">
+      ${renderBackBar('/')}
+      <div style="padding: 40px 0 0; text-align: center;">
+        <div style="font-size: 64px; margin-bottom: 12px;">🗺️</div>
+        <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 36px; font-weight: 800; margin: 0 0 10px;">Page Not Found</h1>
+        <p style="color: var(--ink-500); font-size: 16px; max-width: 440px; margin: 0 auto 28px;">
+          The requested civic portal link does not exist or may have been moved.
+        </p>
+        <div style="display: flex; justify-content: center; gap: 12px;">
+          <a class="btn btn-primary" href="/" data-link>Return to Home</a>
+          <a class="btn btn-ghost" href="/track" data-link>Track a Complaint</a>
+        </div>
       </div>
     </div>
   `;
@@ -4577,5 +4627,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   setInterval(refreshVisibleVoteCounts, 5000);
 
   // Initial Route Dispatch
+  if (!window.history.state || typeof window.history.state.idx !== 'number') {
+    window.history.replaceState({ idx: 0 }, '', window.location.pathname + window.location.search);
+  } else {
+    state.navIdx = window.history.state.idx;
+  }
   navigate(window.location.pathname + window.location.search, false);
 });

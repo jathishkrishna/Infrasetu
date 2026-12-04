@@ -2633,3 +2633,53 @@ body.dark .login-back-link:hover {
 @media (max-width: 480px) {
   .login-back-link { top: 12px; left: 12px; padding: 7px 9px; font-size: 12px; }
 }
+
+.page-back-bar {
+  margin: 24px 0 0;
+  display: flex;
+  align-items: center;
+}
+.admin-main-body .page-back-bar {
+  margin-top: 0;
+  margin-bottom: 14px;
+}
+.page-back-bar + .page-header {
+  margin-top: 14px;
+}
+.page-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-700);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(32, 30, 26, .05);
+  transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease;
+}
+.page-back-btn:hover {
+  background: var(--bg-alt);
+  border-color: var(--brand-300);
+  color: var(--ink-900);
+  transform: translateX(-2px);
+}
+.page-back-btn:focus-visible {
+  outline: 3px solid var(--brand-400);
+  outline-offset: 3px;
+}
+body.dark .page-back-btn {
+  background: #303539;
+  border-color: #51575a;
+  color: #e7e3da;
+}
+body.dark .page-back-btn:hover {
+  background: #394047;
+  border-color: #899196;
+  color: #fffaf2;
+}
