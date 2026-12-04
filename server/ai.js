@@ -1,5 +1,16 @@
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const configuredModel = (process.env.GEMINI_MODEL || '').trim();
+const legacyModelConfigured = configuredModel === 'gemini-2.5-flash';
+const MODEL = legacyModelConfigured ? 'gemini-3.8-flash' : (configuredModel || 'gemini-3.8-flash');
 const API_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+const MAX_INLINE_PHOTO_BYTES = 12 * 1024 * 1024;
+const RESIZE_PHOTO_BYTES = 6 * 1024 * 1024;
+
+let sharp = null;
+try { sharp = require('sharp'); } catch (_err) { /* Photo compression is optional. */ }
+
+if (legacyModelConfigured) {
+  console.warn('[ai] GEMINI_MODEL=gemini-2.5-flash is legacy; using gemini-3.8-flash. Update the server setting when convenient.');
+}
 
 class AiServiceError extends Error {
   constructor(message, status = 502) {
@@ -10,10 +21,59 @@ class AiServiceError extends Error {
 }
 
 function responseText(data) {
-  return (data.candidates?.[0]?.content?.parts || [])
+  return (data?.candidates?.[0]?.content?.parts || [])
     .filter(part => typeof part.text === 'string')
     .map(part => part.text)
     .join('\n');
+}
+
+async function preparePhoto(image) {
+  if (!image?.buffer || image.buffer.length <= RESIZE_PHOTO_BYTES) return image;
+  if (!sharp) {
+    if (image.buffer.length > MAX_INLINE_PHOTO_BYTES) {
+      throw new AiServiceError('This photo is too large for AI analysis. Try a smaller JPG, PNG, or WEBP photo.', 413);
+    }
+    return image;
+  }
+
+  try {
+    let buffer = await sharp(image.buffer)
+      .rotate()
+      .resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 80 })
+      .toBuffer();
+
+    if (buffer.length > MAX_INLINE_PHOTO_BYTES) {
+      buffer = await sharp(image.buffer)
+        .rotate()
+        .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 70 })
+        .toBuffer();
+    }
+
+    if (buffer.length > MAX_INLINE_PHOTO_BYTES) {
+      throw new AiServiceError('This photo is too large for AI analysis. Try a smaller JPG, PNG, or WEBP photo.', 413);
+    }
+    return { buffer, mimeType: 'image/jpeg' };
+  } catch (error) {
+    if (error instanceof AiServiceError) throw error;
+    console.warn('[ai] photo compression failed; trying the original image:', error.message);
+    if (image.buffer.length > MAX_INLINE_PHOTO_BYTES) {
+      throw new AiServiceError('This photo is too large for AI analysis. Try a smaller JPG, PNG, or WEBP photo.', 413);
+    }
+    return image;
+  }
+}
+
+function geminiErrorMessage(status, providerMessage) {
+  if (status === 429) return 'The AI service is busy. Please wait a moment and try again.';
+  if (status === 401 || status === 403) return 'The AI service needs administrator attention. Please try again later.';
+  if (status === 404) return 'The configured AI model is unavailable. Please contact the site administrator.';
+  if (status === 413 || /request.{0,20}(too large|size limit)|payload.{0,20}(too large|size limit)/i.test(providerMessage)) {
+    return 'This photo is too large for AI analysis. Try a smaller JPG, PNG, or WEBP photo.';
+  }
+  if (status === 408 || status === 504 || status >= 500) return 'The AI service is temporarily unavailable. Please try again shortly.';
+  return 'The AI service rejected this request. Please try another photo or try again later.';
 }
 
 async function generateJson({ instructions, prompt, schema, image }) {
@@ -52,15 +112,23 @@ async function generateJson({ instructions, prompt, schema, image }) {
       })
     });
 
+    let data;
+    try { data = await response.json(); } catch (_err) { data = null; }
     if (!response.ok) {
-      const status = response.status === 429 ? 429 : 502;
-      const message = status === 429
-        ? 'The AI service is busy. Please wait a moment and try again.'
-        : 'The AI service could not complete this request. Please try again.';
-      throw new AiServiceError(message, status);
+      const providerError = data?.error || {};
+      const providerMessage = typeof providerError.message === 'string' ? providerError.message : '';
+      const requestId = response.headers.get('x-goog-request-id') || response.headers.get('x-request-id') || '';
+      console.error('[ai] Gemini request failed:', JSON.stringify({
+        model: MODEL,
+        httpStatus: response.status,
+        providerStatus: providerError.status || '',
+        providerCode: providerError.code || '',
+        providerMessage: providerMessage.slice(0, 500),
+        requestId
+      }));
+      throw new AiServiceError(geminiErrorMessage(response.status, providerMessage), response.status === 429 ? 429 : 502);
     }
 
-    const data = await response.json();
     const text = responseText(data);
     if (!text) throw new AiServiceError('The AI service returned an empty response. Please try again.');
     try {
@@ -152,11 +220,12 @@ async function analyzePhoto({ image, description, category, language, categories
     currentlySelectedCategory: category,
     allowedCategories: categories
   });
+  const preparedImage = await preparePhoto(image);
   const data = await generateJson({
     instructions,
     prompt,
     schema: outputFields(categories),
-    image
+    image: preparedImage
   });
   return validateSuggestion(data, categories);
 }
