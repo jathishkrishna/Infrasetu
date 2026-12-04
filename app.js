@@ -1532,29 +1532,6 @@ function renderReportPage() {
             </div>
           </div>
 
-          <div class="report-ai-panel" style="margin: -4px 0 24px;">
-            <div style="font-weight: 800; color: var(--ink-800);">✨ Translation assistance</div>
-            <p id="reportAiStatus" style="margin: 5px 0 12px; font-size: 12px; color: var(--ink-500);">
-              Translate your description into your preferred language. Review the translation before using it.
-            </p>
-            <div class="report-ai-actions">
-              <label class="report-ai-language">
-                <span>Translation language</span>
-                <select id="reportAiLanguage" class="form-select">
-                  <option value="English">English</option>
-                  <option value="Kannada">ಕನ್ನಡ · Kannada</option>
-                  <option value="Tulu">ತುಳು · Tulu</option>
-                </select>
-              </label>
-              <button id="aiTranslateBtn" class="btn btn-ghost btn-sm" type="button" disabled>↔ Translate text</button>
-            </div>
-            <small style="display:block; margin-top:10px; color:var(--ink-500); line-height:1.5;">
-              Your report text is sent to the configured AI service when you request a translation. Kannada and Tulu translations may need a human check.
-            </small>
-            <div id="reportAiTranslationResult"></div>
-            <input id="reportDescriptionEnglish" type="hidden" value="">
-          </div>
-
           <!-- Separate camera capture and file picker -->
           <div style="margin-bottom: 24px;">
             <label style="display: block; font-weight: 800; font-size: 13px; margin-bottom: 8px;">
@@ -1919,117 +1896,12 @@ function renderReportPage() {
         </div>
       `;
     }).join('');
-    updateAIButtons();
   }
 
   window.removeSelectedFile = (idx) => {
     selectedFiles.splice(idx, 1);
     renderUploadPreviews();
   };
-
-  // A translation never changes the report until the resident applies it.
-  const aiSuggestions = { translation: null };
-  let aiEnabled = false;
-  let aiBusy = false;
-  const aiStatus = document.getElementById('reportAiStatus');
-  const aiLanguage = document.getElementById('reportAiLanguage');
-  const aiTranslateBtn = document.getElementById('aiTranslateBtn');
-
-  function updateAIButtons() {
-    const hasText = !!(document.getElementById('reportDescription')?.value.trim() || document.getElementById('reportTitle')?.value.trim());
-    if (aiLanguage) aiLanguage.disabled = !aiEnabled || aiBusy;
-    if (aiTranslateBtn) aiTranslateBtn.disabled = !aiEnabled || aiBusy || !hasText;
-  }
-
-  function showAiSuggestion(kind, suggestion) {
-    aiSuggestions[kind] = suggestion;
-    const target = document.getElementById('reportAiTranslationResult');
-    if (!target) return;
-    const englishHtml = suggestion.descriptionEnglish ? `
-      <div style="margin-top:10px; font-size:12px; color:var(--ink-600);"><b>English version for staff:</b><br><span style="white-space:pre-wrap;">${escapeHtml(suggestion.descriptionEnglish)}</span></div>` : '';
-    target.innerHTML = `
-      <div class="report-ai-result">
-        <strong>Translation</strong>
-        ${suggestion.title ? `<div style="margin-top:8px; font-size:13px;"><b>Title:</b> ${escapeHtml(suggestion.title)}</div>` : ''}
-        ${suggestion.description ? `<div style="margin-top:6px; font-size:13px; white-space:pre-wrap;"><b>Description:</b> ${escapeHtml(suggestion.description)}</div>` : ''}
-        ${englishHtml}
-        <button type="button" id="applyAi-${kind}" class="btn btn-primary btn-sm" style="margin-top:12px;">Use these suggestions</button>
-      </div>`;
-    document.getElementById(`applyAi-${kind}`)?.addEventListener('click', () => applyAiSuggestion(kind));
-  }
-
-  function applyAiSuggestion(kind) {
-    const suggestion = aiSuggestions[kind];
-    if (!suggestion) return;
-    const titleInput = document.getElementById('reportTitle');
-    const descriptionInput = document.getElementById('reportDescription');
-    if (suggestion.title && titleInput) titleInput.value = suggestion.title;
-    if (suggestion.description && descriptionInput) {
-      descriptionInput.value = suggestion.description;
-      const counter = document.getElementById('reportCharCount');
-      if (counter) counter.textContent = String(descriptionInput.value.length);
-    }
-    const englishInput = document.getElementById('reportDescriptionEnglish');
-    if (englishInput) englishInput.value = suggestion.descriptionEnglish || '';
-    scheduleDuplicateCheck();
-    updateAIButtons();
-    showToast('Translation applied. Please review it before submitting.', 'success');
-  }
-
-  async function runAiAction(button, busyLabel, action) {
-    if (!button || aiBusy) return;
-    const originalLabel = button.innerHTML;
-    aiBusy = true;
-    button.textContent = busyLabel;
-    if (aiStatus) aiStatus.textContent = 'Working on your suggestion…';
-    updateAIButtons();
-    try {
-      const result = await action();
-      if (aiStatus) aiStatus.textContent = 'Review the translation below. It will only be used if you choose to apply it.';
-      return result;
-    } catch (error) {
-      if (aiStatus) aiStatus.textContent = error.message || 'The AI helper could not complete this request.';
-      showToast(error.message || 'The AI helper could not complete this request.', 'error');
-    } finally {
-      aiBusy = false;
-      button.innerHTML = originalLabel;
-      updateAIButtons();
-    }
-  }
-
-  aiTranslateBtn?.addEventListener('click', () => runAiAction(aiTranslateBtn, 'Translating…', async () => {
-    const result = await apiRequest('/api/ai/translate', {
-      method: 'POST',
-      body: JSON.stringify({
-        title: document.getElementById('reportTitle')?.value || '',
-        description: document.getElementById('reportDescription')?.value || '',
-        language: aiLanguage?.value || 'English'
-      })
-    });
-    showAiSuggestion('translation', result);
-    return result;
-  }));
-
-  // Keep an AI translation from becoming stale after the resident edits the draft.
-  const clearAiTranslation = () => {
-    const englishInput = document.getElementById('reportDescriptionEnglish');
-    if (englishInput) englishInput.value = '';
-  };
-  document.getElementById('reportTitle')?.addEventListener('input', clearAiTranslation);
-  document.getElementById('reportDescription')?.addEventListener('input', clearAiTranslation);
-  aiLanguage?.addEventListener('change', updateAIButtons);
-
-  apiRequest('/api/ai/status', { noAuth: true }).then(({ enabled }) => {
-    aiEnabled = !!enabled;
-    if (aiStatus) {
-      aiStatus.textContent = aiEnabled
-        ? 'Translation assistance is ready. Review the translation before applying it.'
-        : 'Translation assistance is not enabled on this server. You can still submit your report normally.';
-    }
-    updateAIButtons();
-  }).catch(() => {
-    if (aiStatus) aiStatus.textContent = 'Could not check AI availability. You can still submit your report normally.';
-  });
 
   // Form Submit
   const form = document.getElementById('reportIssueForm');
@@ -2101,7 +1973,6 @@ function renderReportPage() {
         zone: ward ? ward.office : '',
         landmark,
         description,
-        descriptionEnglish: document.getElementById('reportDescriptionEnglish')?.value || '',
         priority,
         phone,
         lat: chosenLat,

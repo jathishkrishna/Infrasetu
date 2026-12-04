@@ -1450,29 +1450,6 @@ h1, h2, h3, p, .page-title, .complaint-card-title { overflow-wrap: anywhere; }
   background: var(--ink-100); color: var(--ink-700);
 }
 
-/* ---------- AI photo suggestions and translation ---------- */
-.report-ai-panel {
-  padding: 16px;
-  border: 1px solid var(--brand-200, #b7e4d0);
-  border-radius: 14px;
-  background: linear-gradient(135deg, var(--brand-50, #f0fbf6), #fff 74%);
-}
-.report-ai-actions {
-  display: flex; align-items: end; gap: 8px; flex-wrap: wrap;
-}
-.report-ai-language {
-  display: grid; gap: 5px; min-width: 160px;
-  font-size: 11px; font-weight: 800; color: var(--ink-600);
-}
-.report-ai-language .form-select { min-height: 38px; padding-top: 7px; padding-bottom: 7px; }
-.report-ai-result {
-  margin-top: 12px; padding: 12px 14px;
-  border: 1px solid var(--ink-200); border-radius: 10px;
-  background: #fff; color: var(--ink-800); line-height: 1.55;
-}
-.report-ai-result > strong { color: var(--brand-800); font-size: 13px; }
-.report-ai-actions button:disabled { opacity: .55; cursor: not-allowed; }
-
 .password-input-wrap { position: relative; width: 100%; }
 .password-input-wrap .form-input { width: 100%; padding-right: 74px; }
 .password-visibility-toggle {
@@ -1495,12 +1472,6 @@ h1, h2, h3, p, .page-title, .complaint-card-title { overflow-wrap: anywhere; }
 .password-visibility-toggle:focus-visible { outline: 3px solid var(--brand-400); outline-offset: 2px; }
 body.dark .password-visibility-toggle { color: #ffb16f; }
 body.dark .password-visibility-toggle:hover { background: #3a332c; }
-
-@media (max-width: 600px) {
-  .report-ai-actions { align-items: stretch; }
-  .report-ai-language { width: 100%; }
-  .report-ai-actions button { flex: 1 1 100%; }
-}
 
 @media print { .vote-panel, #deleteReportBtn { display: none !important; } }
 
@@ -1710,8 +1681,6 @@ select:focus-visible, textarea:focus-visible {
 .location-picker-box { background: #f4f6f2; border-color: var(--border); border-radius: 15px; }
 .report-upload-option { border-color: var(--brand-300); background: var(--brand-50); border-radius: 15px; }
 .report-upload-option:hover { background: var(--brand-100); }
-.report-ai-panel { border-radius: 15px; }
-.report-ai-result { border-color: var(--border); border-radius: 12px; }
 .track-search-bar { border-radius: 15px; }
 .track-detail-card { border-radius: 22px; padding: 32px; }
 .track-hero-header { border-color: var(--border); }
@@ -1782,8 +1751,7 @@ body.dark .step-item, body.dark .home-cta-inner { background: var(--surface); bo
 body.dark .form-input, body.dark .form-select, body.dark .form-textarea,
 body.dark .map-filter-select, body.dark .category-radio-card { background: #102328; color: var(--ink-800); border-color: var(--border); }
 body.dark .location-picker-box, body.dark .meta-tile, body.dark .admin-table th { background: #12272c; border-color: var(--border); }
-body.dark .audit-item, body.dark .report-ai-result { background: #14282d; border-color: var(--border); }
-body.dark .report-ai-panel { background: linear-gradient(135deg, #193237, #172b30 74%); border-color: #345b60; }
+body.dark .audit-item { background: #14282d; border-color: var(--border); }
 body.dark .report-upload-option { background: #193237; border-color: #345b60; }
 body.dark .complaint-card-image { background: #20383d; }
 body.dark .admin-sidebar { background: linear-gradient(180deg, #0a2028, #071820); }
@@ -2081,8 +2049,6 @@ body { background: var(--bg); color: var(--ink-800); }
 .location-picker-box { background: #f5f1e9; border-color: #e4ded3; }
 .report-upload-option { background: #fff5e9; border-color: #edaa71; }
 .report-upload-option:hover { background: #ffead4; }
-.report-ai-panel { border-color: #f0d1b6; background: linear-gradient(135deg,#fff8ef,#fffdf9 74%); }
-.report-ai-result { border-color: #e9dfd2; }
 .track-id-badge { background: #fff4e8; color: #9b430d; border-color: #f1bb8e; }
 .timeline-step.completed .timeline-circle { background: #e8761d; border-color: #e8761d; }
 .timeline-step.completed::before, .timeline-step.active::before { background: #f49a51; }
@@ -2126,8 +2092,7 @@ body.dark .form-input, body.dark .form-select, body.dark .form-textarea, body.da
 body.dark .category-radio-card, body.dark .btn-ghost, body.dark .icon-btn, body.dark .user-menu-btn { background: #272b2e; color: #e5e2dc; border-color: #3a3e40; }
 body.dark .category-radio-card.selected, body.dark .report-upload-option { background: #392a20; border-color: #a95d28; }
 body.dark .location-picker-box, body.dark .meta-tile, body.dark .admin-table th { background: #202326; border-color: #3a3e40; }
-body.dark .report-ai-panel { background: #30271f; border-color: #65482f; }
-body.dark .report-ai-result, body.dark .audit-item { background: #272b2e; border-color: #3a3e40; }
+body.dark .audit-item { background: #272b2e; border-color: #3a3e40; }
 body.dark .admin-sidebar { background: linear-gradient(180deg,#17191b,#101213); }
 body.dark .admin-topstrip { background: #202326; }
 body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip { background: #272b2e; color: #e5e2dc; }

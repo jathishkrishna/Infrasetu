@@ -6,7 +6,6 @@ const fs = require('fs');
 const crypto = require('crypto');
 const db = require('./db');
 const fraud = require('./fraud');
-const ai = require('./ai');
 const { startSlaSweep } = require('./sla');
 const fileStore = require('./storage');
 
@@ -188,27 +187,6 @@ function authLimiter(req, res, next) {
   if (authHits.size > 5000) {
     for (const [k, v] of authHits) {
       if (!v.some(t => now - t < windowMs)) authHits.delete(k);
-    }
-  }
-  next();
-}
-
-// AI calls can incur provider costs. Limit each signed-in account and IP to 12 calls per 10 minutes.
-const aiHits = new Map();
-function aiLimiter(req, res, next) {
-  const now = Date.now();
-  const windowMs = 10 * 60 * 1000;
-  const max = 12;
-  const key = `${req.user?.id || 'guest'}:${req.ip || 'unknown'}`;
-  const hits = (aiHits.get(key) || []).filter(t => now - t < windowMs);
-  if (hits.length >= max) {
-    return res.status(429).json({ error: 'AI helper limit reached. Please try again in a few minutes.' });
-  }
-  hits.push(now);
-  aiHits.set(key, hits);
-  if (aiHits.size > 5000) {
-    for (const [k, v] of aiHits) {
-      if (!v.some(t => now - t < windowMs)) aiHits.delete(k);
     }
   }
   next();
@@ -458,22 +436,8 @@ CATEGORY_MAP['Beach / Public Space Litter'] = CATEGORY_MAP['Garbage and waste ma
 CATEGORY_MAP['Traffic / Parking'] = CATEGORY_MAP['Traffic problems'];
 CATEGORY_MAP['Other'] = CATEGORY_MAP['Other civic issues'];
 
-const AI_LANGUAGES = new Set(['English', 'Kannada', 'Tulu']);
-
-function aiText(value, maxLength) {
+function cleanText(value, maxLength) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
-}
-
-function validAiLanguage(value) {
-  return AI_LANGUAGES.has(value) ? value : 'English';
-}
-
-function sendAiError(res, error) {
-  if (error instanceof ai.AiServiceError) {
-    return res.status(error.status).json({ error: error.message });
-  }
-  console.error('[ai] request failed:', error.message);
-  return res.status(502).json({ error: 'The AI helper could not complete this request. Please try again.' });
 }
 
 // ============================================================
@@ -481,24 +445,6 @@ function sendAiError(res, error) {
 // ============================================================
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, timestamp: new Date().toISOString() }));
-app.get('/api/ai/status', (_req, res) => res.json({ enabled: !!process.env.GEMINI_API_KEY }));
-
-app.post('/api/ai/translate', requireAuth, aiLimiter, async (req, res) => {
-  const title = aiText(req.body?.title, 120);
-  const description = aiText(req.body?.description, 1000);
-  if (!title && !description) return res.status(400).json({ error: 'Add a title or description first.' });
-
-  try {
-    const translation = await ai.translateReport({
-      title,
-      description,
-      language: validAiLanguage(req.body?.language)
-    });
-    res.json(translation);
-  } catch (error) {
-    sendAiError(res, error);
-  }
-});
 
 // Metadata
 app.get('/api/departments', async (_req, res) => {
@@ -761,7 +707,7 @@ app.post('/api/complaints', requireAuth, upload.array('files', 5), async (req, r
     area: finalArea,
     landmark: landmark ? String(landmark).trim() : '',
     description: String(description).trim(),
-    descriptionEnglish: aiText(descriptionEnglish, 500),
+    descriptionEnglish: cleanText(descriptionEnglish, 500),
     name: reporterName,
     phone: reporterPhone,
     email: reporterEmail,
