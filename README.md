@@ -64,7 +64,7 @@ Requirements: Node.js 18 or newer and a configured Supabase project.
 
 The app uses the Supabase `users`, `sessions`, `complaints`, `counters`, and `notifications` tables. For a fresh or incomplete Supabase database, open `server/schema.sql` and run it in **Supabase Dashboard → SQL Editor** before starting the server. The script safely creates missing tables and the complaint ID counter without deleting existing data. Uploaded evidence is stored in the configured Supabase Storage bucket.
 
-The report form includes optional AI photo suggestions, report writing, and English/Kannada/Tulu translation. These tools use the OpenAI Responses API from the server, so the API key is never sent to the browser. For a fresh setup, copy [`server/.env.example`](server/.env.example) to `server/.env` and fill in the Supabase settings. If `server/.env` already exists, add `OPENAI_API_KEY` there to enable AI. `OPENAI_MODEL` can override the default model. Residents choose whether to use each suggestion; photos and text are sent to the configured AI service only when they click an AI action. AI-generated English translations are shown to staff for review.
+The report form includes optional AI photo suggestions, report writing, and English/Kannada/Tulu translation. These tools use the Gemini API from the server, so the API key is never sent to the browser. For a fresh setup, copy [`server/.env.example`](server/.env.example) to `server/.env` and fill in the Supabase settings. Add `GEMINI_API_KEY` there to enable AI; `GEMINI_MODEL` can override the default `gemini-3.8-flash` model. Residents choose whether to use each suggestion; photos and text are sent to Gemini only when they click an AI action. AI-generated English translations are shown to staff for review.
 
 For community upvotes, run [`server/toggle_complaint_vote.sql`](server/toggle_complaint_vote.sql) once in **Supabase Dashboard → SQL Editor**. This creates the database function used to save concurrent votes safely. Vote totals on open pages refresh automatically about every five seconds; no manual page refresh is needed.
 
@@ -76,7 +76,7 @@ Create a **Web Service** connected to this repository with:
 - **Build Command:** `npm install`
 - **Start Command:** `npm start`
 
-Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in the Render service's environment settings. Add `OPENAI_API_KEY` to enable the AI tools, and set `OPENAI_MODEL` only if you want to override the default. Set `SUPABASE_BUCKET` only if the storage bucket uses a name other than `uploads`. Do not put secret values in the repository or README.
+Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in the Render service's environment settings. Add `GEMINI_API_KEY` to enable the AI tools, and set `GEMINI_MODEL` only if you want to override the default. Set `SUPABASE_BUCKET` only if the storage bucket uses a name other than `uploads`. Do not put secret values in the repository or README.
 
 The Express server serves the frontend files from the repository root, so the service and frontend use the same Render URL. Render can deploy new commits automatically when auto-deploy is enabled for the connected branch.
 

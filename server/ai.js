@@ -1,5 +1,5 @@
-const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
-const API_URL = 'https://api.openai.com/v1/responses';
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const API_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 class AiServiceError extends Error {
   constructor(message, status = 502) {
@@ -10,54 +10,44 @@ class AiServiceError extends Error {
 }
 
 function responseText(data) {
-  if (typeof data.output_text === 'string') return data.output_text;
-  return (data.output || [])
-    .filter(item => item.type === 'message')
-    .flatMap(item => item.content || [])
-    .filter(item => item.type === 'output_text' && typeof item.text === 'string')
-    .map(item => item.text)
+  return (data.candidates?.[0]?.content?.parts || [])
+    .filter(part => typeof part.text === 'string')
+    .map(part => part.text)
     .join('\n');
 }
 
-async function generateJson({ instructions, prompt, schemaName, schema, image }) {
-  if (!process.env.OPENAI_API_KEY) {
-    throw new AiServiceError('AI features are not configured yet. Add OPENAI_API_KEY to the server environment.', 503);
+async function generateJson({ instructions, prompt, schema, image }) {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new AiServiceError('AI features are not configured yet. Add GEMINI_API_KEY to the server environment.', 503);
   }
 
-  const userContent = [{ type: 'input_text', text: prompt }];
+  const parts = [{ text: prompt }];
   if (image) {
-    userContent.push({
-      type: 'input_image',
-      image_url: `data:${image.mimeType};base64,${image.buffer.toString('base64')}`,
-      detail: 'high'
+    parts.push({
+      inlineData: {
+        mimeType: image.mimeType,
+        data: image.buffer.toString('base64')
+      }
     });
   }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try {
-    const response = await fetch(API_URL, {
+    const response = await fetch(`${API_URL}/${encodeURIComponent(MODEL)}:generateContent`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+        'x-goog-api-key': process.env.GEMINI_API_KEY,
         'Content-Type': 'application/json'
       },
       signal: controller.signal,
       body: JSON.stringify({
-        model: MODEL,
-        store: false,
-        max_output_tokens: image ? 600 : 500,
-        input: [
-          { role: 'developer', content: [{ type: 'input_text', text: instructions }] },
-          { role: 'user', content: userContent }
-        ],
-        text: {
-          format: {
-            type: 'json_schema',
-            name: schemaName,
-            strict: true,
-            schema
-          }
+        systemInstruction: { parts: [{ text: instructions }] },
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          maxOutputTokens: image ? 900 : 700,
+          responseMimeType: 'application/json',
+          responseJsonSchema: schema
         }
       })
     });
@@ -141,7 +131,6 @@ async function draftReport({ title, description, category, area, landmark, langu
   const data = await generateJson({
     instructions,
     prompt,
-    schemaName: 'civic_report_draft',
     schema: outputFields(categories)
   });
   return validateSuggestion(data, categories);
@@ -166,7 +155,6 @@ async function analyzePhoto({ image, description, category, language, categories
   const data = await generateJson({
     instructions,
     prompt,
-    schemaName: 'civic_photo_analysis',
     schema: outputFields(categories),
     image
   });
@@ -192,7 +180,6 @@ async function translateReport({ title, description, language }) {
   const data = await generateJson({
     instructions,
     prompt: JSON.stringify({ title, description }),
-    schemaName: 'civic_report_translation',
     schema
   });
   return {

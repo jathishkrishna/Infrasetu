@@ -1962,7 +1962,7 @@ function renderReportPage() {
     if (aiStatus) {
       aiStatus.textContent = aiEnabled
         ? 'AI is ready. Suggestions do not submit the report; review and edit them first.'
-        : 'AI helpers are not enabled on this server yet. Add OPENAI_API_KEY to the server settings to turn them on.';
+        : 'AI helpers are not enabled on this server yet. Add GEMINI_API_KEY to the server settings to turn them on.';
     }
     updateAIButtons();
   }).catch(() => {

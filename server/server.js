@@ -494,7 +494,7 @@ function sendAiError(res, error) {
 // ============================================================
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, timestamp: new Date().toISOString() }));
-app.get('/api/ai/status', (_req, res) => res.json({ enabled: !!process.env.OPENAI_API_KEY }));
+app.get('/api/ai/status', (_req, res) => res.json({ enabled: !!process.env.GEMINI_API_KEY }));
 
 app.post('/api/ai/draft', requireAuth, aiLimiter, async (req, res) => {
   const title = aiText(req.body?.title, 120);
