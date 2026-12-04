@@ -774,6 +774,26 @@ async function renderHomePage() {
             <a class="btn btn-light" href="/map" data-link>Open map <span>→</span></a>
           </div>
           <div class="home-explore-map-wrap">
+            <div class="home-city-map-fallback" aria-hidden="true">
+              <svg viewBox="0 0 720 300" focusable="false">
+                <path class="city-coast" d="M20 274c92-54 139-52 214-27 68 23 111 20 176-15 81-44 164-52 290-8"/>
+                <path class="city-water" d="M16 253c75-24 130-23 199-5m-184 35c65-15 111-13 163 2m299-48c72-24 127-28 199-13m-180 39c63-18 114-20 184-8"/>
+                <g class="city-line">
+                  <path d="M58 224h299M75 224v-28m28 28v-45m34 45v-32m35 32v-55m38 55v-39m34 39v-28m42 28v-48m43 48v-34"/>
+                  <path d="M76 197 178 157l111 40m-83-40v-49m-31 49 31-49 37 49m-37-49 103 49m-103-49 83 49"/>
+                  <path d="M367 224h113v-44h-113zm13-44v-30h28v30m-20-30v-28h13v28m-8-28 8-18 8 18m4 58v-22h22v22m-11-22v-15"/>
+                </g>
+                <g class="city-landmark">
+                  <path d="M523 224V111h18V88h12V66h12V45h16v21h12v22h13v23h18v113m-98-94h98m-88 22h78m-69 21h60m-76 22h90"/>
+                  <path d="M548 224v-18h50v18m-25-111v17m0 23v15m0 23v14"/>
+                </g>
+                <g class="city-line">
+                  <path d="M444 224c0-27 13-45 27-45s27 18 27 45m-44-35c-19-19-24-34-19-48 17 8 29 21 36 39m0-3c-2-25 4-40 17-50 6 20 4 38-6 55m-12 20c15-21 31-29 48-26-10 16-25 27-46 33"/>
+                  <path d="M648 224c0-24 11-40 23-40s23 16 23 40m-37-34c-17-17-21-30-17-42 15 7 25 19 31 34m0-2c-1-22 4-35 15-44 6 18 4 34-5 48"/>
+                </g>
+              </svg>
+              <span>Mangaluru <i>•</i> Karnataka coast</span>
+            </div>
             <div id="heroMapPreview" class="hero-map-preview home-explore-map" role="region" aria-label="Interactive map of recent civic issues in Mangaluru"></div>
             <span class="home-map-live"><i></i> Live issue map</span>
           </div>
