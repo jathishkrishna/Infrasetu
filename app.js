@@ -1110,9 +1110,9 @@ function titleSimilarity(a, b) {
 }
 
 // Returns open complaints that look like the one being filed, best match first
-async function findDuplicateComplaints({ category, lat, lng, title }) {
+async function findDuplicateComplaints({ category, lat, lng, title, complaints }) {
   if (!category || typeof lat !== 'number') return [];
-  const list = await fetchComplaints({ category });
+  const list = Array.isArray(complaints) ? complaints : await fetchComplaints({ category, limit: 500 });
   const matches = [];
   list.forEach(c => {
     if (DUP_CLOSED_STATUSES.includes(c.status)) return;
@@ -1132,13 +1132,12 @@ async function findDuplicateComplaints({ category, lat, lng, title }) {
 // ============================================================
 // FAKE-REPORT CHECKS: photo fingerprinting (pHash) + resolved-location rule
 // ============================================================
-// These run in the browser so they work without server changes. They are a
-// first line of defence only: copy the same logic to the server before relying on it,
-// because a browser check can be bypassed. Flags are sent with the report so
-// officers (and later the server) can act on them.
+// These quick browser checks are advisory; the server repeats fraud scoring and
+// checks the full photo history before it accepts a report.
 const PHASH_MAX_DIST = 10;         // Hamming distance (of 64 bits) at or below which photos count as the same picture
 const PHASH_EXACT_DIST = 3;        // practically identical
-const PHASH_SCAN_LIMIT = 120;      // newest complaints whose photos are compared
+const PHASH_SCAN_LIMIT = 30;       // quick browser warning scan; the server still checks all stored photo hashes
+const PHASH_SCAN_BUDGET_MS = 3200;
 const RESOLVED_RADIUS_M = 100;     // a new report this close to a resolved one is suspicious...
 const RESOLVED_WINDOW_DAYS = 30;   // ...if the earlier one was resolved within this many days
 const PHASH_CACHE_KEY = 'Dhwani_phash_cache';
@@ -1155,11 +1154,16 @@ function savePhashCache() {
   } catch (e) {}
 }
 
-function loadImageEl(src) {
+function loadImageEl(src, timeoutMs = 2500) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = reject;
+    const timer = setTimeout(() => {
+      img.onload = null;
+      img.onerror = null;
+      reject(new Error('Image check timed out'));
+    }, timeoutMs);
+    img.onload = () => { clearTimeout(timer); resolve(img); };
+    img.onerror = (error) => { clearTimeout(timer); reject(error); };
     img.src = src;
   });
 }
@@ -1225,25 +1229,25 @@ async function phashOfUrl(url) {
 }
 
 // Compares the photos being uploaded with every earlier report photo AND officer resolution photo
-async function findPhotoMatches(files) {
+async function findPhotoMatches(files, complaints) {
   const imgs = (files || []).filter(f => f.type && f.type.startsWith('image/'));
   if (!imgs.length) return [];
   if (!phashMem.size) loadPhashCache();
 
-  const mine = [];
-  for (const f of imgs) {
+  const mine = (await Promise.all(imgs.map(async (f) => {
     const objUrl = URL.createObjectURL(f);
-    try { mine.push({ name: f.name, hash: imageToPhash(await loadImageEl(objUrl)) }); }
-    catch (e) { /* unreadable image: skip */ }
+    try { return { name: f.name, hash: imageToPhash(await loadImageEl(objUrl)) }; }
+    catch (e) { return null; /* unreadable image: skip */ }
     finally { URL.revokeObjectURL(objUrl); }
-  }
+  }))).filter(Boolean);
   if (!mine.length) return [];
 
-  const list = await fetchComplaints();
+  const list = Array.isArray(complaints) ? complaints : await fetchComplaints({ limit: PHASH_SCAN_LIMIT });
   const recent = [...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, PHASH_SCAN_LIMIT);
   const targets = [];
   recent.forEach(c => {
-    const urls = new Set([...(c.photos || []), ...(c.photo ? [c.photo] : []), ...(c.resolutionPhoto ? [c.resolutionPhoto] : [])]);
+    const primaryPhotos = c.photo ? [c.photo] : (c.photos || []).slice(0, 1);
+    const urls = new Set([...primaryPhotos, ...(c.resolutionPhoto ? [c.resolutionPhoto] : [])]);
     urls.forEach(u => {
       if (!u || /\.(mp4|webm|mov)(\?|$)/i.test(u)) return;
       targets.push({ c, url: u, kind: u === c.resolutionPhoto ? 'resolution' : 'report' });
@@ -1251,13 +1255,14 @@ async function findPhotoMatches(files) {
   });
 
   let idx = 0;
+  const deadline = Date.now() + PHASH_SCAN_BUDGET_MS;
   const worker = async () => {
-    while (idx < targets.length) {
+    while (idx < targets.length && Date.now() < deadline) {
       const t = targets[idx++];
       try { t.hash = await phashOfUrl(t.url); } catch (e) { /* photo not loadable: skip */ }
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  await Promise.all(Array.from({ length: 8 }, worker));
   savePhashCache();
 
   const best = new Map();
@@ -1274,10 +1279,10 @@ async function findPhotoMatches(files) {
 }
 
 // Same category, very close, and resolved recently: the issue was just fixed here
-async function findNearbyResolved({ category, lat, lng }) {
+async function findNearbyResolved({ category, lat, lng, complaints }) {
   if (!category || typeof lat !== 'number') return [];
   const cutoff = Date.now() - RESOLVED_WINDOW_DAYS * 86400000;
-  const list = await fetchComplaints({ category });
+  const list = Array.isArray(complaints) ? complaints : await fetchComplaints({ category, limit: 500 });
   const out = [];
   list.forEach(c => {
     if (c.status !== 'Resolved') return;
@@ -1290,6 +1295,35 @@ async function findNearbyResolved({ category, lat, lng }) {
     if (dist <= RESOLVED_RADIUS_M) out.push({ c, dist, when });
   });
   return out.sort((a, b) => a.dist - b.dist).slice(0, 3);
+}
+
+// Reduce large photo uploads on-device; keep smaller images and videos untouched.
+async function optimizeReportPhoto(file) {
+  const compressibleTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  if (!file || !compressibleTypes.has((file.type || '').toLowerCase()) || file.size <= 2.5 * 1024 * 1024 || typeof createImageBitmap !== 'function') {
+    return file;
+  }
+
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.86));
+    if (!blob || blob.type !== 'image/webp' || blob.size >= file.size) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+    return new File([blob], `${baseName}.webp`, { type: 'image/webp', lastModified: file.lastModified });
+  } catch (e) {
+    return file;
+  } finally {
+    bitmap?.close?.();
+  }
 }
 
 function flagBadgeHtml(c) {
@@ -1491,6 +1525,7 @@ function renderReportPage() {
             <label style="display: block; font-weight: 800; font-size: 13px; margin-bottom: 8px;">
               Photo Evidence <span style="color:#dc2626;">*</span> (at least 1 photo; max 5 files, 15MB each)
             </label>
+            <small style="display:block; margin:-2px 0 10px; color:var(--ink-500);">Large JPG, PNG, and WebP photos are optimized for faster upload.</small>
             <div class="report-upload-actions">
               <label class="report-upload-option" for="reportCameraInput">
                 <input id="reportCameraInput" type="file" accept="image/*" capture="environment">
@@ -1660,10 +1695,31 @@ function renderReportPage() {
   }
 
   async function runIntegrityChecks() {
+    const cacheKey = [
+      state.user?.id || '',
+      selectedCategory || '',
+      chosenLat ?? '',
+      chosenLng ?? '',
+      ...selectedFiles.map(file => `${file.name}:${file.size}:${file.lastModified}`)
+    ].join('|');
+    if (integrityResultCache && integrityResultCache.key === cacheKey && Date.now() - integrityResultCache.at < 20000) {
+      renderIntegrityBox(integrityResultCache.result);
+      return integrityResultCache.result;
+    }
+
     const res = { photoMatches: [], resolvedNear: [] };
-    try { res.photoMatches = await findPhotoMatches(selectedFiles); } catch (e) { /* never block a citizen on a failed check */ }
-    try { res.resolvedNear = await findNearbyResolved({ category: selectedCategory, lat: chosenLat, lng: chosenLng }); } catch (e) {}
+    try {
+      const [recentComplaints, categoryComplaints] = await Promise.all([
+        getReportCheckComplaints({ limit: PHASH_SCAN_LIMIT }),
+        selectedCategory ? getReportCheckComplaints({ category: selectedCategory, limit: 500 }) : Promise.resolve([])
+      ]);
+      [res.photoMatches, res.resolvedNear] = await Promise.all([
+        findPhotoMatches(selectedFiles, recentComplaints),
+        findNearbyResolved({ category: selectedCategory, lat: chosenLat, lng: chosenLng, complaints: categoryComplaints })
+      ]);
+    } catch (e) { /* pre-checks are advisory; server-side checks still run on submission */ }
     renderIntegrityBox(res);
+    integrityResultCache = { key: cacheKey, at: Date.now(), result: res };
     return res;
   }
 
@@ -1732,11 +1788,32 @@ function renderReportPage() {
     });
   }
 
+  const reportCheckComplaints = new Map();
+  const reportCheckPromises = new Map();
+  let integrityResultCache = null;
+
+  async function getReportCheckComplaints(query = {}) {
+    const key = `${state.user?.id || 'public'}:${JSON.stringify(query)}`;
+    const cached = reportCheckComplaints.get(key);
+    if (cached && Date.now() - cached.at < 15000) return cached.list;
+    if (!reportCheckPromises.has(key)) {
+      const request = fetchComplaints(query)
+        .then(list => {
+          reportCheckComplaints.set(key, { list, at: Date.now() });
+          return list;
+        })
+        .finally(() => { reportCheckPromises.delete(key); });
+      reportCheckPromises.set(key, request);
+    }
+    return reportCheckPromises.get(key);
+  }
+
   async function runDuplicateCheck() {
     const title = document.getElementById('reportTitle')?.value || '';
     let matches = [];
     try {
-      matches = await findDuplicateComplaints({ category: selectedCategory, lat: chosenLat, lng: chosenLng, title });
+      const complaints = await getReportCheckComplaints({ category: selectedCategory, limit: 500 });
+      matches = await findDuplicateComplaints({ category: selectedCategory, lat: chosenLat, lng: chosenLng, title, complaints });
     } catch (e) { /* if the lookup fails, never block the citizen from reporting */ }
     renderDuplicateBox(matches);
     return matches;
@@ -1975,7 +2052,7 @@ function renderReportPage() {
     e.preventDefault();
     const submitBtn = document.getElementById('reportSubmitBtn');
     submitBtn.disabled = true;
-    submitBtn.innerHTML = `<span>Submitting report to MCC...</span>`;
+    submitBtn.innerHTML = `<span>Preparing report...</span>`;
 
     const title = document.getElementById('reportTitle')?.value.trim();
     const detectedWard = assignWard(chosenLat, chosenLng);
@@ -2002,6 +2079,7 @@ function renderReportPage() {
 
     // Duplicate detection: pause and show matches unless the citizen already chose "submit anyway"
     clearTimeout(dupTimer);
+    submitBtn.innerHTML = `<span>Checking nearby reports...</span>`;
     const dups = await runDuplicateCheck();
     const dupKey = dups.map(m => m.c.id).join(',');
     if (dups.length && dupAckKey !== dupKey) {
@@ -2024,7 +2102,7 @@ function renderReportPage() {
       submitBtn.innerHTML = `Submit Civic Complaint →`;
       return;
     }
-    submitBtn.innerHTML = `<span>Submitting report to MCC...</span>`;
+    submitBtn.innerHTML = `<span>Uploading photos and submitting...</span>`;
     // Flags, trust score, ward and zone are computed by the server; the browser checks above only warn the citizen.
 
     try {
@@ -2056,7 +2134,10 @@ function renderReportPage() {
       Object.entries(payload).forEach(([k, v]) => {
         if (v !== null && v !== undefined) formData.append(k, String(v));
       });
-      selectedFiles.forEach(f => formData.append('files', f));
+      submitBtn.innerHTML = `<span>Preparing photo uploads...</span>`;
+      const uploadFiles = await Promise.all(selectedFiles.map(optimizeReportPhoto));
+      uploadFiles.forEach(file => formData.append('files', file, file.name));
+      submitBtn.innerHTML = `<span>Uploading photos and submitting...</span>`;
       const created = await apiRequest('/api/complaints', { method: 'POST', body: formData });
 
       // Remember the server-issued delete token so this device can delete the report later

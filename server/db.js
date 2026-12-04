@@ -270,6 +270,17 @@ module.exports = {
   },
 
   // ---------------- Complaints ----------------
+  getUserComplaintsSince: async (userId, sinceMs) => {
+    if (!userId) return [];
+    const since = new Date(sinceMs).toISOString();
+    const rows = must(await sb.from('complaints')
+      .select('doc')
+      .eq('reporter_id', userId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false }), 'read recent user complaints');
+    return rows.map(row => row.doc);
+  },
+
   getComplaints: async (query = {}) => {
     let list = await allComplaints();
 

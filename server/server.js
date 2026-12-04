@@ -336,17 +336,21 @@ function discardFiles(files) {
 }
 
 // Hash newly uploaded images, compare with every photo already in the system, update flags/score.
-async function fingerprintUploads(c, files, byAdmin = false) {
+async function fingerprintUploads(c, files, byAdmin = false, existingComplaints = null) {
   const patch = {};
   const photoHashes = [...(c.photoHashes || [])];
   const flags = [...(c.flags || [])];
   let penalty = 0;
-  const others = await db.getComplaints({});
+  const others = Array.isArray(existingComplaints) ? existingComplaints : await db.getComplaints({});
 
-  for (const f of files) {
-    if (!f.mimetype || !f.mimetype.startsWith('image/')) continue;
-    let h;
-    try { h = await fraud.imageHashes(f.path); } catch (e) { continue; }
+  const imageFiles = files.filter(f => f.mimetype && f.mimetype.startsWith('image/'));
+  const hashedImages = await Promise.all(imageFiles.map(async f => {
+    try { return { file: f, hashes: await fraud.imageHashes(f.path) }; }
+    catch (e) { return { file: f, hashes: null }; }
+  }));
+
+  for (const { file: f, hashes: h } of hashedImages) {
+    if (!h) continue;
     const matches = fraud.findPhotoMatches(h, others, c.id);
     // Duplicate of a photo from another report: strongest evidence of recycling
     if (matches.length && !byAdmin) {   // officers attaching evidence are not scored
@@ -367,12 +371,6 @@ async function fingerprintUploads(c, files, byAdmin = false) {
     patch.reviewStatus = fraud.reviewStatusFor(score);
   }
   return patch;
-}
-
-// Per-account limit: stops one account from flooding the system with fake reports
-async function reportsByUserSince(userId, sinceMs) {
-  return (await db.getComplaints({})).filter(c =>
-    (c.submitterId === userId || c.reporterId === userId) && new Date(c.createdAt).getTime() >= sinceMs);
 }
 
 // Category to Department & SLA Mapping
@@ -708,9 +706,12 @@ app.get('/api/votes', async (req, res) => {
 app.get('/api/complaints', async (req, res) => {
   const user = await getUserFromReq(req);
   const rows = await db.getComplaints(req.query);
-  const list = rows
-    .filter(c => canSeeComplaint(c, user))
-    .map(c => sanitizeComplaintForUser(c, user, req));
+  let visible = rows.filter(c => canSeeComplaint(c, user));
+  if (req.query.limit !== undefined) {
+    const limit = Math.max(1, Math.min(500, Number.parseInt(req.query.limit, 10) || 1));
+    visible = visible.slice(0, limit);
+  }
+  const list = visible.map(c => sanitizeComplaintForUser(c, user, req));
   res.json(list);
 });
 
@@ -766,14 +767,14 @@ app.post('/api/complaints', requireAuth, upload.array('files', 5), async (req, r
   }
 
   const nowMs = Date.now();
-  const dayCount = (await reportsByUserSince(authUser.id, nowMs - 24 * 3600 * 1000)).length;
+  const userReportsToday = await db.getUserComplaintsSince(authUser.id, nowMs - 24 * 3600 * 1000);
+  const dayCount = userReportsToday.length;
   if (authUser.role !== 'admin' && dayCount >= fraud.REPORTS_PER_DAY) {
     discardFiles(files);
     return res.status(429).json({ error: `Daily limit of ${fraud.REPORTS_PER_DAY} reports reached. Please try again tomorrow.` });
   }
 
   const meta = CATEGORY_MAP[category] || CATEGORY_MAP['Other civic issues'];
-  const generatedId = await db.getNextComplaintId();
   const now = new Date(nowMs);
 
   // Map pin (optional)
@@ -791,6 +792,12 @@ app.post('/api/complaints', requireAuth, upload.array('files', 5), async (req, r
     discardFiles(files);
     return res.status(400).json({ error: 'Could not detect the area. Please drop a pin on the map or choose an area.' });
   }
+
+  // Reuse one database snapshot for scoring and photo matching, while generating the ID in parallel.
+  const [allExistingComplaints, generatedId] = await Promise.all([
+    db.getComplaints({}),
+    db.getNextComplaintId()
+  ]);
 
   const slaHoursNum = meta.slaHours || 120;
   const expectedDate = new Date(nowMs + slaHoursNum * 60 * 60 * 1000).toISOString();
@@ -811,8 +818,8 @@ app.post('/api/complaints', requireAuth, upload.array('files', 5), async (req, r
     description,
     lat: numericLat,
     lng: numericLng,
-    allComplaints: await db.getComplaints({}),
-    recentByUser: await reportsByUserSince(authUser.id, nowMs - 3600 * 1000)
+    allComplaints: allExistingComplaints,
+    recentByUser: userReportsToday.filter(c => nowMs - new Date(c.createdAt).getTime() < 3600 * 1000)
   });
 
   const deleteToken = crypto.randomBytes(24).toString('hex');
@@ -880,30 +887,32 @@ app.post('/api/complaints', requireAuth, upload.array('files', 5), async (req, r
   complaint.photo = complaint.photos[0] || null;
 
   // Photo checks: reused pictures lower the trust score right away
-  const fp = await fingerprintUploads(complaint, files);
+  const fp = await fingerprintUploads(complaint, files, false, allExistingComplaints);
   Object.assign(complaint, fp);
 
   await fileStore.persist(files);      // photos/videos go to Supabase Storage
   await db.addComplaint(complaint);
 
+  const notificationWrites = [];
   if (reporterId) {
-    await db.addNotification({
+    notificationWrites.push(db.addNotification({
       userId: reporterId,
       complaintId: complaint.id,
       title: 'Complaint Registered',
       message: `Your complaint ${complaint.id} regarding "${complaint.title}" has been submitted to ${complaint.department}.`,
       type: 'status_update'
-    });
+    }));
   }
 
   const flagNote = complaint.reviewStatus === 'ok' ? '' : ` ⚠ Needs verification (trust ${complaint.trustScore}/100).`;
-  await db.addNotification({
+  notificationWrites.push(db.addNotification({
     userId: 'all_admins',
     complaintId: complaint.id,
     title: 'New Civic Report Filed',
     message: `[${complaint.id}] New ${complaint.priority} priority report in ${complaint.area}: "${complaint.title}".${flagNote}`,
     type: 'assignment'
-  });
+  }));
+  await Promise.all(notificationWrites);
 
   res.status(201).json({ ...sanitizeComplaintForUser(complaint, authUser, req), deleteToken });
  } catch (e) { discardFiles(req.files); next(e); }

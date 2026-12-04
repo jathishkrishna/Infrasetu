@@ -50,6 +50,7 @@ create table if not exists public.counters (
 );
 
 create index if not exists complaints_created_at_idx on public.complaints (created_at desc);
+create index if not exists complaints_reporter_created_idx on public.complaints (reporter_id, created_at desc);
 create index if not exists complaints_status_idx on public.complaints (status);
 create index if not exists complaints_category_idx on public.complaints (category);
 create index if not exists notifications_user_created_idx on public.notifications (user_id, created_at desc);
