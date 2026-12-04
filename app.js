@@ -756,6 +756,15 @@ async function renderHomePage() {
           <path d="M74 129c10-10 20-10 30 0 10-10 20-10 30 0M148 92c8-8 16-8 24 0 8-8 16-8 24 0"/>
         </g>
       </svg>
+      <svg class="home-city-watermark home-feature-city-watermark" viewBox="0 0 720 300" aria-hidden="true" focusable="false">
+        <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 263c74-24 130-23 198-5 69 18 123 17 187-7 79-30 160-40 299-13M24 284c66-17 117-16 177 1m326-24c60-19 112-25 169-16"/>
+          <path d="M47 230h345m-320 0v-37m34 37v-57m35 57v-42m38 42v-67m39 67v-49m38 49v-35m40 35v-56m48 56v-39M57 194 174 148l120 46m-89-46v-57m-34 57 34-57 42 57m-42-57 108 57m-108-57 88 57"/>
+          <path d="M418 230h91v-48h-91zm14-48v-30h27v30m-19-30V126h12v26m-7-26 7-17 8 17m7 56v-23h24v23"/>
+          <path d="M534 230V112h19V87h13V63h13V41h17v22h13v24h14v25h20v118m-98-95h98m-88 22h78m-69 21h60m-76 21h90"/>
+          <path d="M452 230c0-30 13-49 28-49s28 19 28 49m-45-39c-20-20-25-35-20-49 18 8 30 21 38 40m-1-5c-2-26 4-42 18-52 6 21 4 39-7 56m-12 22c16-22 32-30 50-27-11 17-27 28-48 34M656 230c0-25 11-42 24-42s24 17 24 42m-38-36c-17-18-21-32-17-45 15 8 26 20 32 36m0-3c-1-23 4-37 16-47 6 19 4 36-6 51"/>
+        </g>
+      </svg>
       <div class="container home-feature-grid">
         <article class="why-infrasetu-card">
           <div class="why-infrasetu-copy">
@@ -803,6 +812,14 @@ async function renderHomePage() {
 
     <!-- Categories Section -->
     <section class="category-section">
+      <svg class="home-city-watermark home-category-city-watermark" viewBox="0 0 720 300" aria-hidden="true" focusable="false">
+        <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 263c74-24 130-23 198-5 69 18 123 17 187-7 79-30 160-40 299-13M24 284c66-17 117-16 177 1m326-24c60-19 112-25 169-16"/>
+          <path d="M47 230h345m-320 0v-37m34 37v-57m35 57v-42m38 42v-67m39 67v-49m38 49v-35m40 35v-56m48 56v-39M57 194 174 148l120 46m-89-46v-57m-34 57 34-57 42 57m-42-57 108 57m-108-57 88 57"/>
+          <path d="M418 230h91v-48h-91zm14-48v-30h27v30m-19-30V126h12v26m-7-26 7-17 8 17m7 56v-23h24v23M534 230V112h19V87h13V63h13V41h17v22h13v24h14v25h20v118m-98-95h98m-88 22h78m-69 21h60m-76 21h90"/>
+          <path d="M452 230c0-30 13-49 28-49s28 19 28 49m-45-39c-20-20-25-35-20-49 18 8 30 21 38 40m-1-5c-2-26 4-42 18-52 6 21 4 39-7 56m-12 22c16-22 32-30 50-27-11 17-27 28-48 34M656 230c0-25 11-42 24-42s24 17 24 42m-38-36c-17-18-21-32-17-45 15 8 26 20 32 36m0-3c-1-23 4-37 16-47 6 19 4 36-6 51"/>
+        </g>
+      </svg>
       <div class="container">
         <div class="home-section-heading">
           <span class="eyebrow">WHAT TO REPORT</span>

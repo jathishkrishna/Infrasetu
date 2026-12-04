@@ -2258,11 +2258,13 @@ body:has(.home-hero) :is(.nav a, .nav button, .hero-actions a):focus-visible { o
 .home-stats-secondary { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #e3dacd; color: #505b65; font-size: 13px; }
 .home-stats-secondary b { margin-left: 6px; color: #142438; font-size: 14px; }
 
-.home-feature-section { position: relative; overflow: hidden; padding: 12px 0 66px; background: var(--bg); }
+.home-feature-section { position: relative; isolation: isolate; overflow: hidden; padding: 12px 0 66px; background: var(--bg); }
 .home-nature-watermark { position: absolute; z-index: 0; top: 5px; left: max(12px,calc((100% - 1360px)/2)); width: min(650px,50vw); height: auto; color: #647955; opacity: .15; pointer-events: none; }
 .home-nature-watermark g { stroke-width: 2.5; }
 .home-nature-watermark .watermark-trunk { stroke-width: 4; }
 .home-impact-watermark { top: -8px; right: max(16px,calc((100% - 1360px)/2)); left: auto; width: min(690px,52vw); max-height: 220px; color: #74845c; opacity: .12; }
+.home-city-watermark { position: absolute; z-index: 0; height: auto; color: #6f806e; pointer-events: none; }
+.home-feature-city-watermark { top: 8px; right: max(10px,calc((100% - 1360px)/2)); width: min(760px,61vw); opacity: .12; }
 .home-impact-layout { position: relative; z-index: 1; }
 .home-feature-grid { position: relative; z-index: 1; width: min(1360px,calc(100% - 56px)); margin-left: auto; margin-right: auto; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); align-items: stretch; gap: 26px; }
 .why-infrasetu-card { min-height: 230px; display: grid; grid-template-columns: minmax(0,1.1fr) minmax(190px,.9fr); align-items: center; gap: 16px; padding: 16px 14px 16px 0; }
@@ -2344,6 +2346,7 @@ body.dark .why-infrasetu-photo { background: #272b2e; }
   .home-feature-section { padding: 4px 0 46px; }
   .home-nature-watermark { top: 12px; left: -10%; width: 92vw; opacity: .1; }
   .home-impact-watermark { top: 0; right: -18%; left: auto; width: 96vw; max-height: 150px; opacity: .075; }
+  .home-feature-city-watermark { top: 76px; right: -28%; width: 116vw; opacity: .07; }
   .home-feature-grid { gap: 15px; }
   .why-infrasetu-card { min-height: 0; grid-template-columns: 1fr .85fr; gap: 12px; padding: 16px 0; }
   .why-infrasetu-copy h2 { font-size: 29px; }
@@ -2361,9 +2364,10 @@ body.dark .why-infrasetu-photo { background: #272b2e; }
 }
 
 /* Supporting home sections share the same grid and contrast system */
-.category-section { padding: 76px 0 84px; background: #fbf8f1; }
+.category-section { position: relative; isolation: isolate; overflow: hidden; padding: 76px 0 84px; background: #fbf8f1; }
 .category-section > .container,
-.home-recent-section > .container { width: min(1360px,calc(100% - 56px)); margin-left: auto; margin-right: auto; }
+.home-recent-section > .container { position: relative; z-index: 1; width: min(1360px,calc(100% - 56px)); margin-left: auto; margin-right: auto; }
+.home-category-city-watermark { top: -12px; right: max(10px,calc((100% - 1360px)/2)); width: min(820px,68vw); color: #7e8a73; opacity: .1; }
 .home-section-heading { max-width: 760px; margin: 0 0 34px; }
 .home-section-heading .eyebrow,
 .home-recent-heading .eyebrow { display: inline-block; color: #a64e14; font-size: 12px; font-weight: 800; letter-spacing: .12em; }
@@ -2423,6 +2427,7 @@ body.dark .home-recent-section .complaint-card-desc { color: #c5c0b8; }
 }
 @media (max-width: 700px) {
   .category-section { padding: 54px 0 58px; }
+  .home-category-city-watermark { top: 12px; right: -26%; width: 112vw; opacity: .065; }
   .category-section > .container, .home-recent-section > .container { width: calc(100% - 28px); }
   .home-section-heading { margin-bottom: 24px; }
   .home-section-heading h2, .home-section-title { font-size: 31px; }
