@@ -714,7 +714,9 @@ async function renderHomePage() {
           <a class="hero-track-link" href="/track" data-link>Already reported an issue? <b>Track its progress →</b></a>
         </div>
       </div>
-      <div class="hero-wave" aria-hidden="true"></div>
+      <svg class="hero-wave" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <path d="M0 38C150 40 282 66 452 63c178-3 270-34 438-27 184 8 324 35 550-8v72H0Z"/>
+      </svg>
     </section>
 
     <section class="home-impact-section" aria-label="How InfraSetu helps and report statistics">
