@@ -247,55 +247,125 @@ module.exports = {
     return verifyPassword(password, u.passwordHash) ? u : null;
   },
 
-  // ---------------- Login OTP challenges ----------------
-  getLoginOtpByUser: async (userId) => {
+  // ---------------- First-time registration OTP challenges ----------------
+  getRegistrationOtpByEmail: async (email) => {
+    const normalizedEmail = normEmail(email);
+    if (!normalizedEmail) return null;
+    return must(await sb.from('registration_otp_challenges').select('*').eq('email', normalizedEmail).maybeSingle(), 'read registration OTP challenge');
+  },
+
+  saveRegistrationOtp: async (challenge) => {
+    const row = {
+      challenge_id: challenge.challengeId,
+      user_id: challenge.userId,
+      name: challenge.name,
+      email: normEmail(challenge.email),
+      phone: challenge.phone || '',
+      password_hash: challenge.passwordHash || hashPassword(challenge.password),
+      otp_hash: challenge.otpHash,
+      created_at: challenge.createdAt,
+      expires_at: challenge.expiresAt,
+      last_sent_at: challenge.lastSentAt,
+      attempt_count: challenge.attemptCount || 0,
+      resend_count: challenge.resendCount || 0
+    };
+    return must(await sb.from('registration_otp_challenges').upsert(row, { onConflict: 'email' }).select().single(), 'save registration OTP challenge');
+  },
+
+  updateRegistrationOtpIfCurrent: async (email, lastSentAt, patch) => {
+    const rows = must(await sb.from('registration_otp_challenges')
+      .update(patch)
+      .eq('email', normEmail(email))
+      .eq('last_sent_at', lastSentAt)
+      .select(), 'update registration OTP challenge');
+    return rows[0] || null;
+  },
+
+  updateRegistrationOtpDetailsIfCurrent: async (email, lastSentAt, details) => {
+    const rows = must(await sb.from('registration_otp_challenges')
+      .update({
+        name: details.name,
+        phone: details.phone || '',
+        password_hash: hashPassword(details.password)
+      })
+      .eq('email', normEmail(email))
+      .eq('last_sent_at', lastSentAt)
+      .select(), 'update pending registration details');
+    return rows[0] || null;
+  },
+
+  incrementRegistrationOtpAttempts: async (email, attemptCount) => {
+    const rows = must(await sb.from('registration_otp_challenges')
+      .update({ attempt_count: attemptCount + 1 })
+      .eq('email', normEmail(email))
+      .eq('attempt_count', attemptCount)
+      .select(), 'update registration OTP attempts');
+    return rows[0] || null;
+  },
+
+  deleteRegistrationOtp: async (email, otpHash) => {
+    const normalizedEmail = normEmail(email);
+    if (!normalizedEmail) return;
+    let query = sb.from('registration_otp_challenges').delete().eq('email', normalizedEmail);
+    if (otpHash) query = query.eq('otp_hash', otpHash);
+    must(await query, 'delete registration OTP challenge');
+  },
+
+  completeRegistrationOtp: async (email, attemptCount, now) => must(await sb.rpc('complete_registration_otp', {
+    p_email: normEmail(email),
+    p_attempt_count: attemptCount,
+    p_now: now
+  }), 'complete registration OTP'),
+
+  // ---------------- Password reset OTP challenges ----------------
+  getPasswordResetOtpByUser: async (userId) => {
     if (!userId) return null;
-    return must(await sb.from('login_otp_challenges').select('*').eq('user_id', userId).maybeSingle(), 'read login OTP challenge');
+    return must(await sb.from('password_reset_otp_challenges').select('*').eq('user_id', userId).maybeSingle(), 'read password reset OTP challenge');
   },
 
-  getLoginOtpById: async (challengeId) => {
+  getPasswordResetOtpById: async (challengeId) => {
     if (!challengeId) return null;
-    return must(await sb.from('login_otp_challenges').select('*').eq('challenge_id', challengeId).maybeSingle(), 'read login OTP challenge');
+    return must(await sb.from('password_reset_otp_challenges').select('*').eq('challenge_id', challengeId).maybeSingle(), 'read password reset OTP challenge');
   },
 
-  saveLoginOtp: async (challenge) => must(
-    await sb.from('login_otp_challenges').upsert(challenge, { onConflict: 'user_id' }).select().single(),
-    'save login OTP challenge'
+  savePasswordResetOtp: async (challenge) => must(
+    await sb.from('password_reset_otp_challenges').upsert(challenge, { onConflict: 'user_id' }).select().single(),
+    'save password reset OTP challenge'
   ),
 
-  updateLoginOtpIfCurrent: async (challengeId, lastSentAt, patch) => {
-    const rows = must(await sb.from('login_otp_challenges')
+  updatePasswordResetOtpIfCurrent: async (challengeId, lastSentAt, patch) => {
+    const rows = must(await sb.from('password_reset_otp_challenges')
       .update(patch)
       .eq('challenge_id', challengeId)
       .eq('last_sent_at', lastSentAt)
-      .select(), 'update login OTP challenge');
+      .select(), 'update password reset OTP challenge');
     return rows[0] || null;
   },
 
-  incrementLoginOtpAttempts: async (challengeId, attemptCount) => {
-    const rows = must(await sb.from('login_otp_challenges')
+  incrementPasswordResetOtpAttempts: async (challengeId, attemptCount) => {
+    const rows = must(await sb.from('password_reset_otp_challenges')
       .update({ attempt_count: attemptCount + 1 })
       .eq('challenge_id', challengeId)
       .eq('attempt_count', attemptCount)
-      .select(), 'update login OTP attempts');
+      .select(), 'update password reset OTP attempts');
     return rows[0] || null;
   },
 
-  consumeLoginOtp: async (challengeId, attemptCount, now) => {
-    const rows = must(await sb.from('login_otp_challenges')
-      .delete()
-      .eq('challenge_id', challengeId)
-      .eq('attempt_count', attemptCount)
-      .gt('expires_at', now)
-      .select(), 'consume login OTP challenge');
-    return rows[0] || null;
-  },
-
-  deleteLoginOtp: async (challengeId, otpHash) => {
+  deletePasswordResetOtp: async (challengeId, otpHash) => {
     if (!challengeId) return;
-    let query = sb.from('login_otp_challenges').delete().eq('challenge_id', challengeId);
+    let query = sb.from('password_reset_otp_challenges').delete().eq('challenge_id', challengeId);
     if (otpHash) query = query.eq('otp_hash', otpHash);
-    must(await query, 'delete login OTP challenge');
+    must(await query, 'delete password reset OTP challenge');
+  },
+
+  completePasswordReset: async (challengeId, attemptCount, now, password) => {
+    const passwordHash = hashPassword(password);
+    return must(await sb.rpc('complete_password_reset', {
+      p_challenge_id: challengeId,
+      p_attempt_count: attemptCount,
+      p_now: now,
+      p_password_hash: passwordHash
+    }), 'complete password reset');
   },
 
   // ---------------- Sessions ----------------

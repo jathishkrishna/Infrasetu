@@ -65,9 +65,9 @@ Requirements: Node.js 18 or newer and a configured Supabase project.
 
 3. Open `http://localhost:3000`.
 
-The app uses the Supabase `users`, `sessions`, `login_otp_challenges`, `complaints`, `counters`, and `notifications` tables. For a fresh or incomplete Supabase database, open `server/schema.sql` and run it in **Supabase Dashboard → SQL Editor** before starting the server. The script safely creates missing tables and the complaint ID counter without deleting existing data. Uploaded evidence is stored in the configured Supabase Storage bucket.
+The app uses Supabase `users`, `sessions`, `registration_otp_challenges`, `password_reset_otp_challenges`, `complaints`, `counters`, and `notifications` tables. For a fresh or incomplete Supabase database, open `server/schema.sql` and run it in **Supabase Dashboard → SQL Editor** before starting the server. The script safely creates missing tables and functions without deleting existing data. Uploaded evidence is stored in the configured Supabase Storage bucket.
 
-Every report requires a manual description and at least one photo. For a fresh setup, copy [`server/.env.example`](server/.env.example) to `server/.env` and fill in the Supabase settings and Brevo email settings. Citizen and admin sign-ins require a six-digit email code after the password is accepted. Set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and optionally `BREVO_SENDER_NAME`; the sender address must be verified in Brevo. Keep the API key in the server environment only.
+Every report requires a manual description and at least one photo. For a fresh setup, copy [`server/.env.example`](server/.env.example) to `server/.env` and fill in the Supabase settings and Brevo email settings. Sign-in uses email and password only. New citizen registrations require a six-digit email verification code before the account is created; it expires after five minutes. The **Forgot password?** link sends a separate six-digit email code that also expires after five minutes, and resetting a password signs out existing sessions. Set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and optionally `BREVO_SENDER_NAME`; the sender address must be verified in Brevo. Keep the API key in the server environment only.
 
 For community upvotes, run [`server/toggle_complaint_vote.sql`](server/toggle_complaint_vote.sql) once in **Supabase Dashboard → SQL Editor**. This creates the database function used to save concurrent votes safely. Vote totals on open pages refresh automatically about every five seconds; no manual page refresh is needed.
 
@@ -79,7 +79,7 @@ Create a **Web Service** connected to this repository with:
 - **Build Command:** `npm install`
 - **Start Command:** `npm start`
 
-Set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `BREVO_API_KEY`, and `BREVO_SENDER_EMAIL` in the Render service's environment settings. Set `SUPABASE_BUCKET` only if the storage bucket uses a name other than `uploads`. Set `BREVO_SENDER_NAME` if you want a different sender display name. Run the updated `server/schema.sql` in Supabase before deploying the login change. Do not put secret values in the repository or README.
+Set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `BREVO_API_KEY`, and `BREVO_SENDER_EMAIL` in the Render service's environment settings. Set `SUPABASE_BUCKET` only if the storage bucket uses a name other than `uploads`. Set `BREVO_SENDER_NAME` if you want a different sender display name. Run the latest `server/schema.sql` in Supabase before deploying the registration and password-reset changes. Do not put secret values in the repository or README.
 
 The Express server serves the frontend files from the repository root, so the service and frontend use the same Render URL. Render can deploy new commits automatically when auto-deploy is enabled for the connected branch.
 

@@ -3598,6 +3598,7 @@ function renderLoginPage(loginType = 'citizen') {
               <input id="loginPassword" type="password" class="form-input" placeholder="••••••••" required>
               <button class="password-visibility-toggle" type="button" data-password-toggle="loginPassword" aria-controls="loginPassword" aria-label="Show password" aria-pressed="false">Show</button>
             </div>
+            <div style="display: flex; justify-content: flex-end; margin-top: 8px;"><button id="forgotPasswordLink" type="button" class="link-button">Forgot password?</button></div>
           </div>
 
           <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">
@@ -3605,20 +3606,52 @@ function renderLoginPage(loginType = 'citizen') {
           </button>
         </form>
 
-        <section id="loginOtpPanel" hidden aria-labelledby="loginOtpHeading" style="margin-top: 20px;">
-          <h2 id="loginOtpHeading" style="font-size: 18px; margin: 0 0 8px;">Check your email</h2>
-          <p id="loginOtpMessage" style="color: var(--ink-500); font-size: 13px; margin: 0 0 18px;">Enter the six-digit sign-in code we sent you.</p>
-          <form id="loginOtpForm">
-            <div style="margin-bottom: 18px;">
-              <label for="loginOtpCode" style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Email verification code</label>
-              <input id="loginOtpCode" class="form-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required aria-describedby="loginOtpStatus">
+        <section id="passwordResetPanel" hidden aria-labelledby="passwordResetHeading" style="margin-top: 20px;">
+          <div id="passwordResetRequestStep">
+            <h2 id="passwordResetHeading" style="font-size: 18px; margin: 0 0 8px;">Reset your password</h2>
+            <p style="color: var(--ink-500); font-size: 13px; margin: 0 0 18px;">Enter your account email and we’ll send a verification code if it matches an account.</p>
+            <form id="passwordResetRequestForm">
+              <div style="margin-bottom: 16px;">
+                <label for="passwordResetEmail" style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Email Address</label>
+                <input id="passwordResetEmail" type="email" class="form-input" autocomplete="email" placeholder="e.g. citizen@example.com" required>
+              </div>
+              <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">Send reset code →</button>
+            </form>
+            <p id="passwordResetRequestStatus" role="status" aria-live="polite" style="min-height: 18px; color: var(--ink-500); font-size: 13px; margin: 12px 0 0;"></p>
+            <div style="display: flex; justify-content: flex-end; font-size: 13px; margin-top: 8px;">
+              <button id="passwordResetCancelRequest" type="button" class="link-button">Back to sign in</button>
             </div>
-            <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">Verify and sign in →</button>
-          </form>
-          <p id="loginOtpStatus" role="status" aria-live="polite" style="min-height: 18px; color: var(--ink-500); font-size: 13px; margin: 12px 0;"></p>
-          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px;">
-            <button id="loginOtpResend" type="button" class="link-button" disabled>Resend code</button>
-            <button id="loginOtpBack" type="button" class="link-button">Use another account</button>
+          </div>
+
+          <div id="passwordResetVerifyStep" hidden>
+            <h2 style="font-size: 18px; margin: 0 0 8px;">Choose a new password</h2>
+            <p id="passwordResetMessage" style="color: var(--ink-500); font-size: 13px; margin: 0 0 18px;"></p>
+            <form id="passwordResetVerifyForm">
+              <div style="margin-bottom: 16px;">
+                <label for="passwordResetCode" style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Email verification code</label>
+                <input id="passwordResetCode" class="form-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required aria-describedby="passwordResetStatus">
+              </div>
+              <div style="margin-bottom: 16px;">
+                <label for="passwordResetNewPassword" style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">New password</label>
+                <div class="password-input-wrap">
+                  <input id="passwordResetNewPassword" class="form-input" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required>
+                  <button class="password-visibility-toggle" type="button" data-password-toggle="passwordResetNewPassword" aria-controls="passwordResetNewPassword" aria-label="Show password" aria-pressed="false">Show</button>
+                </div>
+              </div>
+              <div style="margin-bottom: 18px;">
+                <label for="passwordResetConfirmPassword" style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Confirm new password</label>
+                <div class="password-input-wrap">
+                  <input id="passwordResetConfirmPassword" class="form-input" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Enter the new password again" required>
+                  <button class="password-visibility-toggle" type="button" data-password-toggle="passwordResetConfirmPassword" aria-controls="passwordResetConfirmPassword" aria-label="Show password" aria-pressed="false">Show</button>
+                </div>
+              </div>
+              <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">Verify code and reset password →</button>
+            </form>
+            <p id="passwordResetStatus" role="status" aria-live="polite" style="min-height: 18px; color: var(--ink-500); font-size: 13px; margin: 12px 0;"></p>
+            <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px;">
+              <button id="passwordResetResend" type="button" class="link-button" disabled>Resend code</button>
+              <button id="passwordResetBack" type="button" class="link-button">Back to sign in</button>
+            </div>
           </div>
         </section>
 
@@ -3633,28 +3666,9 @@ function renderLoginPage(loginType = 'citizen') {
 
   bindPasswordVisibility(app);
 
-  let otpChallengeId = null;
-  let resendTimer = null;
   const loginForm = document.getElementById('loginForm');
-  const otpPanel = document.getElementById('loginOtpPanel');
-  const otpStatus = document.getElementById('loginOtpStatus');
-  const resendButton = document.getElementById('loginOtpResend');
-
-  function startResendCountdown(seconds) {
-    if (resendTimer) clearTimeout(resendTimer);
-    const resendAt = Date.now() + Math.max(0, Number(seconds) || 0) * 1000;
-    const updateCountdown = () => {
-      if (!otpPanel || otpPanel.hidden || !resendButton?.isConnected) return;
-      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-      resendButton.disabled = remaining > 0;
-      resendButton.textContent = remaining > 0 ? `Resend code in ${remaining}s` : 'Resend code';
-      if (remaining > 0) resendTimer = setTimeout(updateCountdown, 1000);
-    };
-    updateCountdown();
-  }
 
   function finishLogin(res) {
-    if (resendTimer) clearTimeout(resendTimer);
     state.token = res.token;
     state.user = res.user;
     localStorage.setItem('Dhwani_token', res.token);
@@ -3684,18 +3698,7 @@ function renderLoginPage(loginType = 'citizen') {
         body: JSON.stringify({ email, password, expectedRole: loginType })
       });
 
-      if (res.otpRequired) {
-        otpChallengeId = res.challengeId;
-        document.getElementById('loginOtpMessage').textContent = `Enter the six-digit sign-in code sent to ${res.maskedEmail}.`;
-        otpStatus.textContent = '';
-        loginForm.hidden = true;
-        otpPanel.hidden = false;
-        document.getElementById('loginLinks').hidden = true;
-        document.getElementById('loginOtpCode')?.focus();
-        startResendCountdown(res.retryAfterSeconds);
-      } else {
-        finishLogin(res);
-      }
+      finishLogin(res);
     } catch (err) {
       showToast(err.message || 'Login failed. Please check credentials.', 'error');
     } finally {
@@ -3703,59 +3706,144 @@ function renderLoginPage(loginType = 'citizen') {
     }
   });
 
-  document.getElementById('loginOtpForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const codeInput = document.getElementById('loginOtpCode');
-    const verifyButton = e.currentTarget.querySelector('button[type="submit"]');
-    if (!otpChallengeId || !codeInput?.reportValidity()) return;
-    if (verifyButton) verifyButton.disabled = true;
-    otpStatus.textContent = 'Verifying your code…';
+  const resetPanel = document.getElementById('passwordResetPanel');
+  const resetRequestStep = document.getElementById('passwordResetRequestStep');
+  const resetVerifyStep = document.getElementById('passwordResetVerifyStep');
+  const resetRequestForm = document.getElementById('passwordResetRequestForm');
+  const resetVerifyForm = document.getElementById('passwordResetVerifyForm');
+  const resetEmail = document.getElementById('passwordResetEmail');
+  const resetCode = document.getElementById('passwordResetCode');
+  const resetStatus = document.getElementById('passwordResetStatus');
+  const resetRequestStatus = document.getElementById('passwordResetRequestStatus');
+  const resetResendButton = document.getElementById('passwordResetResend');
+  let resetResendTimer = null;
 
-    try {
-      const res = await apiRequest('/api/auth/login/otp/verify', {
-        method: 'POST',
-        body: JSON.stringify({ challengeId: otpChallengeId, code: codeInput.value.trim() })
-      });
-      finishLogin(res);
-    } catch (err) {
-      otpStatus.textContent = err.message || 'Could not verify this code. Try again.';
-    } finally {
-      if (verifyButton?.isConnected) verifyButton.disabled = false;
-    }
-  });
+  function startPasswordResetResendCountdown(seconds) {
+    if (resetResendTimer) clearTimeout(resetResendTimer);
+    const resendAt = Date.now() + Math.max(0, Number(seconds) || 0) * 1000;
+    const updateCountdown = () => {
+      if (!resetVerifyStep || resetVerifyStep.hidden || !resetResendButton?.isConnected) return;
+      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      resetResendButton.disabled = remaining > 0;
+      resetResendButton.textContent = remaining > 0 ? `Resend code in ${remaining}s` : 'Resend code';
+      if (remaining > 0) resetResendTimer = setTimeout(updateCountdown, 1000);
+    };
+    updateCountdown();
+  }
 
-  resendButton?.addEventListener('click', async () => {
-    if (!otpChallengeId || resendButton.disabled) return;
-    resendButton.disabled = true;
-    otpStatus.textContent = 'Sending a new code…';
-    try {
-      const res = await apiRequest('/api/auth/login/otp/resend', {
-        method: 'POST',
-        body: JSON.stringify({ challengeId: otpChallengeId })
-      });
-      otpChallengeId = res.challengeId;
-      document.getElementById('loginOtpMessage').textContent = `A new sign-in code was sent to ${res.maskedEmail}.`;
-      otpStatus.textContent = '';
-      document.getElementById('loginOtpCode').value = '';
-      startResendCountdown(res.retryAfterSeconds);
-      document.getElementById('loginOtpCode')?.focus();
-    } catch (err) {
-      otpStatus.textContent = err.message || 'Could not send another code. Try again shortly.';
-      resendButton.disabled = false;
-      resendButton.textContent = 'Resend code';
-    }
-  });
-
-  document.getElementById('loginOtpBack')?.addEventListener('click', () => {
-    if (resendTimer) clearTimeout(resendTimer);
-    otpChallengeId = null;
-    otpPanel.hidden = true;
+  function closePasswordReset() {
+    if (resetResendTimer) clearTimeout(resetResendTimer);
+    resetPanel.hidden = true;
+    resetRequestStep.hidden = false;
+    resetVerifyStep.hidden = true;
     loginForm.hidden = false;
     document.getElementById('loginLinks').hidden = false;
-    document.getElementById('loginOtpCode').value = '';
-    otpStatus.textContent = '';
+    document.getElementById('loginEmail').value = resetEmail.value.trim();
+    document.getElementById('loginPassword').value = '';
+    resetCode.value = '';
+    document.getElementById('passwordResetNewPassword').value = '';
+    document.getElementById('passwordResetConfirmPassword').value = '';
+    resetStatus.textContent = '';
+    resetRequestStatus.textContent = '';
     document.getElementById('loginEmail')?.focus();
+  }
+
+  document.getElementById('forgotPasswordLink')?.addEventListener('click', () => {
+    resetPanel.hidden = false;
+    resetRequestStep.hidden = false;
+    resetVerifyStep.hidden = true;
+    resetEmail.value = document.getElementById('loginEmail').value.trim();
+    resetRequestStatus.textContent = '';
+    resetStatus.textContent = '';
+    loginForm.hidden = true;
+    document.getElementById('loginLinks').hidden = true;
+    resetEmail.focus();
   });
+
+  resetRequestForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const button = resetRequestForm.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    resetRequestStatus.textContent = 'Requesting a reset code…';
+    try {
+      const res = await apiRequest('/api/auth/password-reset/request', {
+        method: 'POST',
+        body: JSON.stringify({ email: resetEmail.value.trim() })
+      });
+      resetRequestStep.hidden = true;
+      resetVerifyStep.hidden = false;
+      resetRequestStatus.textContent = '';
+      resetStatus.textContent = '';
+      document.getElementById('passwordResetMessage').textContent = `${res.message} Check your inbox and spam folder. The code expires in five minutes.`;
+      resetCode.focus();
+      startPasswordResetResendCountdown(res.retryAfterSeconds);
+    } catch (err) {
+      resetRequestStatus.textContent = err.message || 'Could not request a reset code. Please try again.';
+    } finally {
+      if (button?.isConnected) button.disabled = false;
+    }
+  });
+
+  resetResendButton?.addEventListener('click', async () => {
+    if (resetResendButton.disabled) return;
+    resetResendButton.disabled = true;
+    resetStatus.textContent = 'Checking your reset request…';
+    try {
+      const res = await apiRequest('/api/auth/password-reset/resend', {
+        method: 'POST',
+        body: JSON.stringify({ email: resetEmail.value.trim() })
+      });
+      resetStatus.textContent = res.message;
+      startPasswordResetResendCountdown(60);
+      resetCode.value = '';
+      resetCode.focus();
+    } catch (err) {
+      resetStatus.textContent = err.message || 'Could not request another code. Please try again.';
+      resetResendButton.disabled = false;
+      resetResendButton.textContent = 'Resend code';
+    }
+  });
+
+  resetVerifyForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const password = document.getElementById('passwordResetNewPassword').value;
+    const confirmPassword = document.getElementById('passwordResetConfirmPassword').value;
+    const button = resetVerifyForm.querySelector('button[type="submit"]');
+    if (password !== confirmPassword) {
+      resetStatus.textContent = 'The passwords do not match. Please try again.';
+      document.getElementById('passwordResetConfirmPassword').focus();
+      return;
+    }
+    if (button) button.disabled = true;
+    resetStatus.textContent = 'Verifying your code and updating the password…';
+    try {
+      const res = await apiRequest('/api/auth/password-reset/verify', {
+        method: 'POST',
+        body: JSON.stringify({ email: resetEmail.value.trim(), code: resetCode.value.trim(), password })
+      });
+      if (resetResendTimer) clearTimeout(resetResendTimer);
+      document.getElementById('loginEmail').value = resetEmail.value.trim();
+      document.getElementById('loginPassword').value = '';
+      resetPanel.hidden = true;
+      resetRequestStep.hidden = false;
+      resetVerifyStep.hidden = true;
+      loginForm.hidden = false;
+      document.getElementById('loginLinks').hidden = false;
+      resetCode.value = '';
+      document.getElementById('passwordResetNewPassword').value = '';
+      document.getElementById('passwordResetConfirmPassword').value = '';
+      resetStatus.textContent = '';
+      showToast(res.message || 'Password updated. You can now sign in.', 'success');
+      document.getElementById('loginPassword')?.focus();
+    } catch (err) {
+      resetStatus.textContent = err.message || 'Could not reset the password. Check the code and try again.';
+    } finally {
+      if (button?.isConnected) button.disabled = false;
+    }
+  });
+
+  document.getElementById('passwordResetCancelRequest')?.addEventListener('click', closePasswordReset);
+  document.getElementById('passwordResetBack')?.addEventListener('click', closePasswordReset);
 }
 
 function renderRegisterPage() {
@@ -3795,11 +3883,28 @@ function renderRegisterPage() {
           </div>
 
           <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">
-            Create Account →
+            Send verification code →
           </button>
         </form>
 
-        <div style="text-align: center; margin-top: 24px; font-size: 13px; color: var(--ink-500);">
+        <section id="registrationOtpPanel" hidden aria-labelledby="registrationOtpHeading" style="margin-top: 20px;">
+          <h2 id="registrationOtpHeading" style="font-size: 18px; margin: 0 0 8px;">Verify your email</h2>
+          <p id="registrationOtpMessage" style="color: var(--ink-500); font-size: 13px; margin: 0 0 18px;"></p>
+          <form id="registrationOtpForm">
+            <div style="margin-bottom: 18px;">
+              <label for="registrationOtpCode" style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Six-digit verification code</label>
+              <input id="registrationOtpCode" class="form-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required aria-describedby="registrationOtpStatus">
+            </div>
+            <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">Verify email & create account →</button>
+          </form>
+          <p id="registrationOtpStatus" role="status" aria-live="polite" style="min-height: 18px; color: var(--ink-500); font-size: 13px; margin: 12px 0;"></p>
+          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px;">
+            <button id="registrationOtpResend" type="button" class="link-button" disabled>Resend code</button>
+            <button id="registrationOtpBack" type="button" class="link-button">Edit details</button>
+          </div>
+        </section>
+
+        <div id="registerLinks" style="text-align: center; margin-top: 24px; font-size: 13px; color: var(--ink-500);">
           Already registered? <a href="/login" data-link style="font-weight: 800; color: var(--brand-700);">Sign in here</a>
         </div>
       </div>
@@ -3808,30 +3913,117 @@ function renderRegisterPage() {
 
   bindPasswordVisibility(app);
 
-  document.getElementById('registerForm')?.addEventListener('submit', async (e) => {
+  const registerForm = document.getElementById('registerForm');
+  const registrationOtpPanel = document.getElementById('registrationOtpPanel');
+  const registrationOtpForm = document.getElementById('registrationOtpForm');
+  const registrationOtpStatus = document.getElementById('registrationOtpStatus');
+  const registrationOtpCode = document.getElementById('registrationOtpCode');
+  const registrationOtpResend = document.getElementById('registrationOtpResend');
+  let registrationEmail = '';
+  let registrationResendTimer = null;
+
+  function startRegistrationResendCountdown(seconds) {
+    if (registrationResendTimer) clearTimeout(registrationResendTimer);
+    const resendAt = Date.now() + Math.max(0, Number(seconds) || 0) * 1000;
+    const updateCountdown = () => {
+      if (registrationOtpPanel.hidden || !registrationOtpResend?.isConnected) return;
+      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      registrationOtpResend.disabled = remaining > 0;
+      registrationOtpResend.textContent = remaining > 0 ? `Resend code in ${remaining}s` : 'Resend code';
+      if (remaining > 0) registrationResendTimer = setTimeout(updateCountdown, 1000);
+    };
+    updateCountdown();
+  }
+
+  function finishRegistration(res) {
+    if (registrationResendTimer) clearTimeout(registrationResendTimer);
+    state.token = res.token;
+    state.user = res.user;
+    localStorage.setItem('Dhwani_token', res.token);
+    updateHeaderAuthUI();
+    loadNotifications();
+    showToast('Email verified. Welcome to InfraSetu!', 'success');
+    const next = state.postLoginRedirect;
+    state.postLoginRedirect = null;
+    navigate(next || '/my-complaints');
+  }
+
+  registerForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('regName')?.value.trim();
     const email = document.getElementById('regEmail')?.value.trim();
     const phone = document.getElementById('regPhone')?.value.trim();
     const password = document.getElementById('regPassword')?.value;
+    const submitButton = registerForm.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
 
     try {
       const res = await apiRequest('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({ name, email, phone, password })
       });
-
-      state.token = res.token;
-      state.user = res.user;
-      localStorage.setItem('Dhwani_token', res.token);
-      updateHeaderAuthUI();
-      showToast('Registration successful! Welcome to InfraSetu.', 'success');
-      const next = state.postLoginRedirect;
-      state.postLoginRedirect = null;
-      navigate(next || '/my-complaints');
+      registrationEmail = email;
+      document.getElementById('registrationOtpMessage').textContent = `${res.message} Check your inbox and spam folder. The code expires in five minutes.`;
+      registrationOtpStatus.textContent = '';
+      registerForm.hidden = true;
+      document.getElementById('registerLinks').hidden = true;
+      registrationOtpPanel.hidden = false;
+      registrationOtpCode.focus();
+      startRegistrationResendCountdown(res.retryAfterSeconds);
     } catch (err) {
-      showToast(err.message || 'Registration failed', 'error');
+      showToast(err.message || 'Could not request a verification code.', 'error');
+    } finally {
+      if (submitButton?.isConnected) submitButton.disabled = false;
     }
+  });
+
+  registrationOtpForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!registrationOtpCode.reportValidity()) return;
+    const verifyButton = registrationOtpForm.querySelector('button[type="submit"]');
+    if (verifyButton) verifyButton.disabled = true;
+    registrationOtpStatus.textContent = 'Verifying your email…';
+    try {
+      const res = await apiRequest('/api/auth/register/otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({ email: registrationEmail, code: registrationOtpCode.value.trim() })
+      });
+      finishRegistration(res);
+    } catch (err) {
+      registrationOtpStatus.textContent = err.message || 'Could not verify this code. Check it and try again.';
+    } finally {
+      if (verifyButton?.isConnected) verifyButton.disabled = false;
+    }
+  });
+
+  registrationOtpResend?.addEventListener('click', async () => {
+    if (registrationOtpResend.disabled || !registrationEmail) return;
+    registrationOtpResend.disabled = true;
+    registrationOtpStatus.textContent = 'Requesting another verification code…';
+    try {
+      const res = await apiRequest('/api/auth/register/otp/resend', {
+        method: 'POST',
+        body: JSON.stringify({ email: registrationEmail })
+      });
+      registrationOtpStatus.textContent = res.message;
+      registrationOtpCode.value = '';
+      registrationOtpCode.focus();
+      startRegistrationResendCountdown(60);
+    } catch (err) {
+      registrationOtpStatus.textContent = err.message || 'Could not request another code.';
+      registrationOtpResend.disabled = false;
+      registrationOtpResend.textContent = 'Resend code';
+    }
+  });
+
+  document.getElementById('registrationOtpBack')?.addEventListener('click', () => {
+    if (registrationResendTimer) clearTimeout(registrationResendTimer);
+    registrationOtpPanel.hidden = true;
+    registerForm.hidden = false;
+    document.getElementById('registerLinks').hidden = false;
+    registrationOtpCode.value = '';
+    registrationOtpStatus.textContent = '';
+    document.getElementById('regEmail')?.focus();
   });
 }
 

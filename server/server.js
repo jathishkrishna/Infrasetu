@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const db = require('./db');
-const { sendLoginOtp } = require('./email');
+const { sendPasswordResetOtp, sendRegistrationOtp } = require('./email');
 const fraud = require('./fraud');
 const { startSlaSweep } = require('./sla');
 const fileStore = require('./storage');
@@ -194,64 +194,64 @@ function authLimiter(req, res, next) {
   next();
 }
 
-const LOGIN_OTP_TTL_MS = 5 * 60 * 1000;
-const LOGIN_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
-const LOGIN_OTP_MAX_ATTEMPTS = 5;
-const LOGIN_OTP_MAX_RESENDS = 3;
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_MAX_RESENDS = 3;
+const REGISTRATION_OTP_GENERIC_MESSAGE = 'If this email can be registered, a verification code has been sent. If you already have an account, sign in instead.';
+const PASSWORD_RESET_GENERIC_MESSAGE = 'If an account exists for this email, a password reset code has been sent.';
 
-function hashLoginOtp(challengeId, code) {
+function hashOtpCode(challengeId, code) {
   return crypto.createHmac('sha256', process.env.SUPABASE_SECRET_KEY)
     .update(`${challengeId}:${code}`)
     .digest('hex');
 }
 
-function maskLoginEmail(email) {
-  const [local, domain] = String(email || '').split('@');
-  if (!local || !domain) return 'your email address';
-  return `${local[0]}${local.length > 1 ? '•••' : ''}@${domain}`;
+function isMissingRegistrationOtpSchema(error) {
+  const code = error?.cause?.code;
+  const message = String(error?.message || '');
+  return (code === 'PGRST205' && message.includes('registration_otp_challenges')) ||
+    (code === 'PGRST202' && message.includes('complete_registration_otp'));
 }
 
-function isMissingLoginOtpTable(error) {
-  return error?.cause?.code === 'PGRST205' && String(error.message || '').includes('login_otp_challenges');
+function sendRegistrationOtpSetupError(res) {
+  console.error('[auth] registration OTP schema is missing; run server/schema.sql');
+  return res.status(503).json({ error: 'Registration verification needs setup. Run the latest server/schema.sql in Supabase, then try again.' });
 }
 
-function sendLoginOtpSetupError(res) {
-  console.error('[auth] login_otp_challenges table is missing; run server/schema.sql');
-  return res.status(503).json({ error: 'Email verification needs setup. Run server/schema.sql in Supabase, then try again.' });
+function isMissingPasswordResetSchema(error) {
+  const code = error?.cause?.code;
+  const message = String(error?.message || '');
+  return (code === 'PGRST205' && message.includes('password_reset_otp_challenges')) ||
+    (code === 'PGRST202' && message.includes('complete_password_reset'));
 }
 
-function loginOtpPayload(challenge, email, now = Date.now()) {
-  return {
-    otpRequired: true,
-    challengeId: challenge.challenge_id,
-    maskedEmail: maskLoginEmail(email),
-    expiresInSeconds: Math.max(0, Math.ceil((Number(challenge.expires_at) - now) / 1000)),
-    retryAfterSeconds: Math.max(0, Math.ceil((Number(challenge.last_sent_at) + LOGIN_OTP_RESEND_COOLDOWN_MS - now) / 1000))
-  };
+function sendPasswordResetSetupError(res) {
+  console.error('[auth] password reset schema is missing; run server/schema.sql');
+  return res.status(503).json({ error: 'Password reset needs setup. Run the latest server/schema.sql in Supabase, then try again.' });
 }
 
-async function issueLoginOtp(user, expectedRole, existingChallenge = null) {
+async function issueRegistrationOtp(details, existingChallenge = null, preserveExisting = false) {
   const now = Date.now();
   const active = existingChallenge && Number(existingChallenge.expires_at) > now ? existingChallenge : null;
 
   if (active) {
-    const retryAfterSeconds = Math.max(0, Math.ceil((Number(active.last_sent_at) + LOGIN_OTP_RESEND_COOLDOWN_MS - now) / 1000));
-    if (retryAfterSeconds > 0) return { challenge: active, sent: false };
-    if (Number(active.resend_count) >= LOGIN_OTP_MAX_RESENDS) {
-      const error = new Error('Too many codes requested. Wait for this code to expire, then try again.');
-      error.status = 429;
-      throw error;
+    if (typeof details.password === 'string') {
+      await db.updateRegistrationOtpDetailsIfCurrent(details.email, active.last_sent_at, details);
+    }
+    const retryAfterSeconds = Math.max(0, Math.ceil((Number(active.last_sent_at) + OTP_RESEND_COOLDOWN_MS - now) / 1000));
+    if (retryAfterSeconds > 0 || Number(active.resend_count) >= OTP_MAX_RESENDS) {
+      return { challenge: active, sent: false };
     }
   }
 
   const challengeId = active ? active.challenge_id : crypto.randomBytes(32).toString('base64url');
   const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
-  const otpHash = hashLoginOtp(challengeId, code);
+  const otpHash = hashOtpCode(challengeId, code);
   const patch = {
-    expected_role: expectedRole,
     otp_hash: otpHash,
     created_at: now,
-    expires_at: now + LOGIN_OTP_TTL_MS,
+    expires_at: now + OTP_TTL_MS,
     last_sent_at: now,
     attempt_count: 0,
     resend_count: active ? Number(active.resend_count) + 1 : 0
@@ -259,26 +259,84 @@ async function issueLoginOtp(user, expectedRole, existingChallenge = null) {
 
   let challenge;
   if (active) {
-    challenge = await db.updateLoginOtpIfCurrent(active.challenge_id, active.last_sent_at, patch);
+    challenge = await db.updateRegistrationOtpIfCurrent(details.email, active.last_sent_at, patch);
     if (!challenge) {
-      const latest = await db.getLoginOtpByUser(user.id);
+      const latest = await db.getRegistrationOtpByEmail(details.email);
       if (latest && Number(latest.expires_at) > Date.now()) return { challenge: latest, sent: false };
-      const error = new Error('Could not refresh the sign-in code. Please try again.');
+      const error = new Error('Could not refresh the registration code.');
       error.status = 409;
       throw error;
     }
   } else {
-    challenge = await db.saveLoginOtp({
-      challenge_id: challengeId,
-      user_id: user.id,
-      ...patch
+    const preserved = preserveExisting && existingChallenge;
+    challenge = await db.saveRegistrationOtp({
+      challengeId,
+      userId: preserved ? existingChallenge.user_id : details.userId,
+      name: preserved ? existingChallenge.name : details.name,
+      email: details.email,
+      phone: preserved ? existingChallenge.phone : details.phone,
+      password: preserved ? undefined : details.password,
+      passwordHash: preserved ? existingChallenge.password_hash : undefined,
+      otpHash,
+      createdAt: now,
+      expiresAt: patch.expires_at,
+      lastSentAt: now,
+      attemptCount: 0,
+      resendCount: 0
     });
   }
 
   try {
-    await sendLoginOtp({ email: user.email, name: user.name, code });
+    await sendRegistrationOtp({ email: challenge.email, name: challenge.name, code });
   } catch (error) {
-    await db.deleteLoginOtp(challenge.challenge_id, otpHash).catch(() => {});
+    await db.deleteRegistrationOtp(challenge.email, otpHash).catch(() => {});
+    throw error;
+  }
+
+  return { challenge, sent: true };
+}
+
+async function issuePasswordResetOtp(user, existingChallenge = null) {
+  const now = Date.now();
+  const active = existingChallenge && Number(existingChallenge.expires_at) > now ? existingChallenge : null;
+
+  if (active) {
+    const retryAfterSeconds = Math.max(0, Math.ceil((Number(active.last_sent_at) + OTP_RESEND_COOLDOWN_MS - now) / 1000));
+    if (retryAfterSeconds > 0 || Number(active.resend_count) >= OTP_MAX_RESENDS) {
+      return { challenge: active, sent: false };
+    }
+  }
+
+  const challengeId = active ? active.challenge_id : crypto.randomBytes(32).toString('base64url');
+  const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
+  const otpHash = hashOtpCode(challengeId, code);
+  const patch = {
+    otp_hash: otpHash,
+    created_at: now,
+    expires_at: now + OTP_TTL_MS,
+    last_sent_at: now,
+    attempt_count: 0,
+    resend_count: active ? Number(active.resend_count) + 1 : 0
+  };
+
+  let challenge;
+  if (active) {
+    challenge = await db.updatePasswordResetOtpIfCurrent(active.challenge_id, active.last_sent_at, patch);
+    if (!challenge) {
+      const latest = await db.getPasswordResetOtpByUser(user.id);
+      if (latest && Number(latest.expires_at) > Date.now()) return { challenge: latest, sent: false };
+      const error = new Error('Could not refresh the password reset code.');
+      error.status = 409;
+      throw error;
+    }
+  } else {
+    challenge = await db.savePasswordResetOtp({ challenge_id: challengeId, user_id: user.id, ...patch });
+  }
+
+  try {
+    await sendPasswordResetOtp({ email: user.email, name: user.name, code });
+  } catch (error) {
+    await db.deletePasswordResetOtp(challenge.challenge_id, otpHash).catch(() => {});
     throw error;
   }
 
@@ -564,42 +622,49 @@ app.get('/api/categories', async (_req, res) => {
 // AUTH
 // ------------------------------------------------------------
 app.post('/api/auth/register', authLimiter, async (req, res) => {
-  const { name, email, phone, password } = req.body || {};
-  if (!name || !email || !password) {
-    return res.status(400).json({ error: 'Name, email, and password are required' });
+  const name = cleanText(req.body?.name, 100);
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const phone = cleanText(req.body?.phone, 32);
+  const password = String(req.body?.password || '');
+  if (!name || !email || !phone || !password) {
+    return res.status(400).json({ error: 'Name, email, phone, and password are required.' });
   }
-  // Names and emails are shown in the UI: refuse characters that could carry markup
-  if (/[<>"]/.test(String(name)) || /[<>"\s]/.test(String(email))) {
-    return res.status(400).json({ error: 'Name or email contains invalid characters.' });
+  if (/[<>"]/.test(name) || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Enter a valid name and email address.' });
+  }
+  if (password.length < 6 || password.length > 128) {
+    return res.status(400).json({ error: 'Choose a password between 6 and 128 characters.' });
+  }
+  if (!process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL) {
+    return res.status(503).json({ error: 'Email verification is not configured yet. Please contact the site administrator.' });
   }
 
-  const existing = await db.getUserByEmail(email);
-  if (existing) {
-    return res.status(409).json({ error: 'An account with this email already exists' });
+  try {
+    await db.getRegistrationOtpByEmail('schema-check@invalid.local');
+    if (await db.getUserByEmail(email)) {
+      return res.json({ message: REGISTRATION_OTP_GENERIC_MESSAGE, retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000) });
+    }
+
+    const existingChallenge = await db.getRegistrationOtpByEmail(email);
+    await issueRegistrationOtp({
+      userId: `usr_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`,
+      name,
+      email,
+      phone,
+      password
+    }, existingChallenge);
+    return res.json({ message: REGISTRATION_OTP_GENERIC_MESSAGE, retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000) });
+  } catch (error) {
+    if (isMissingRegistrationOtpSchema(error)) return sendRegistrationOtpSetupError(res);
+    if (error.code === 'EMAIL_NOT_CONFIGURED' || error.code === 'EMAIL_DELIVERY_FAILED') {
+      console.error(`[auth] registration email delivery failed (${error.code})`);
+      return res.json({ message: REGISTRATION_OTP_GENERIC_MESSAGE, retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000) });
+    }
+    if (error.status === 409) {
+      return res.json({ message: REGISTRATION_OTP_GENERIC_MESSAGE, retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000) });
+    }
+    throw error;
   }
-
-  // Public registration ALWAYS creates a citizen. The role from the request is ignored.
-  // To create an officer, set role = 'admin' on that user in the Supabase "users" table.
-  const user = await db.addUser({
-    name,
-    email,
-    phone,
-    password,
-    role: 'citizen'
-  });
-
-  const token = await db.createSession(user.id);
-
-  // Welcome notification
-  await db.addNotification({
-    userId: user.id,
-    title: 'Welcome to InfraSetu Mangaluru',
-    message: `Hello ${user.name}, your account is active. You can now report issues, track their progress in real-time, and view your complaint history.`,
-    type: 'general'
-  });
-
-  const { passwordHash, ...safeUser } = user;
-  res.status(201).json({ user: safeUser, token });
 });
 
 app.post('/api/auth/login', authLimiter, async (req, res) => {
@@ -618,131 +683,197 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
     return res.status(403).json({ error: 'This account is not configured as an admin. Contact your system administrator.' });
   }
 
-  try {
-    const expectedOtpRole = expectedRole === 'admin' ? 'admin' : 'any';
-    const existingChallenge = await db.getLoginOtpByUser(user.id);
-    const result = await issueLoginOtp(user, expectedOtpRole, existingChallenge);
-    res.json(loginOtpPayload(result.challenge, user.email));
-  } catch (error) {
-    if (isMissingLoginOtpTable(error)) return sendLoginOtpSetupError(res);
-    if (error.code === 'EMAIL_NOT_CONFIGURED') {
-      console.error('[auth] Brevo login email is not configured');
-      return res.status(503).json({ error: 'Email verification is not configured yet. Please contact the site administrator.' });
-    }
-    if (error.code === 'EMAIL_DELIVERY_FAILED') {
-      return res.status(503).json({ error: 'We could not send your sign-in code. Please try again shortly.' });
-    }
-    if (error.status) return res.status(error.status).json({ error: error.message });
-    throw error;
-  }
-});
-
-app.post('/api/auth/login/otp/verify', authLimiter, async (req, res) => {
-  const challengeId = String(req.body?.challengeId || '').trim();
-  const code = String(req.body?.code || '').trim();
-  if (!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId) || !/^\d{6}$/.test(code)) {
-    return res.status(400).json({ error: 'Enter the six-digit code from your email.' });
-  }
-
-  let challenge;
-  try {
-    challenge = await db.getLoginOtpById(challengeId);
-  } catch (error) {
-    if (isMissingLoginOtpTable(error)) return sendLoginOtpSetupError(res);
-    throw error;
-  }
-  if (!challenge) return res.status(404).json({ error: 'This sign-in code is no longer valid. Sign in again to request a new one.' });
-  const now = Date.now();
-  if (Number(challenge.expires_at) <= now) {
-    await db.deleteLoginOtp(challengeId);
-    return res.status(410).json({ error: 'This code has expired. Sign in again to request a new one.' });
-  }
-  if (Number(challenge.attempt_count) >= LOGIN_OTP_MAX_ATTEMPTS) {
-    await db.deleteLoginOtp(challengeId);
-    return res.status(429).json({ error: 'Too many incorrect codes. Sign in again to request a new one.' });
-  }
-
-  const suppliedHash = hashLoginOtp(challengeId, code);
-  const storedHash = String(challenge.otp_hash || '');
-  const isValid = /^[a-f0-9]{64}$/i.test(storedHash) && crypto.timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(suppliedHash, 'hex'));
-  if (!isValid) {
-    const updated = await db.incrementLoginOtpAttempts(challengeId, Number(challenge.attempt_count));
-    if (!updated) return res.status(409).json({ error: 'The code changed or was already used. Request a new code and try again.' });
-    if (Number(updated.attempt_count) >= LOGIN_OTP_MAX_ATTEMPTS) {
-      await db.deleteLoginOtp(challengeId, updated.otp_hash);
-      return res.status(429).json({ error: 'Too many incorrect codes. Sign in again to request a new one.' });
-    }
-    return res.status(400).json({ error: 'That code is incorrect. Check your email and try again.' });
-  }
-
-  const user = await db.getUserById(challenge.user_id);
-  if (!user || (challenge.expected_role === 'admin' && user.role !== 'admin')) {
-    await db.deleteLoginOtp(challengeId);
-    return res.status(403).json({ error: 'This account can no longer sign in with this code.' });
-  }
-
-  const consumed = await db.consumeLoginOtp(challengeId, Number(challenge.attempt_count), now);
-  if (!consumed) return res.status(409).json({ error: 'This sign-in code was already used or has expired. Request a new one.' });
-
   const token = await db.createSession(user.id);
   const { passwordHash, ...safeUser } = user;
   res.json({ user: safeUser, token });
 });
 
-app.post('/api/auth/login/otp/resend', authLimiter, async (req, res) => {
-  const challengeId = String(req.body?.challengeId || '').trim();
-  if (!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId)) {
-    return res.status(400).json({ error: 'Sign-in session not found. Start again.' });
+app.post('/api/auth/register/otp/verify', authLimiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+  const invalidCodeMessage = 'The code is invalid or expired, or this email cannot be registered. Request a new code or sign in.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ error: invalidCodeMessage });
   }
 
   let challenge;
   try {
-    challenge = await db.getLoginOtpById(challengeId);
+    await db.getRegistrationOtpByEmail('schema-check@invalid.local');
+    challenge = await db.getRegistrationOtpByEmail(email);
   } catch (error) {
-    if (isMissingLoginOtpTable(error)) return sendLoginOtpSetupError(res);
+    if (isMissingRegistrationOtpSchema(error)) return sendRegistrationOtpSetupError(res);
     throw error;
   }
-  if (!challenge) return res.status(404).json({ error: 'This sign-in session has ended. Sign in again to request a new code.' });
   const now = Date.now();
-  if (Number(challenge.expires_at) <= now) {
-    await db.deleteLoginOtp(challengeId);
-    return res.status(410).json({ error: 'This code has expired. Sign in again to request a new one.' });
-  }
-  if (Number(challenge.attempt_count) >= LOGIN_OTP_MAX_ATTEMPTS) {
-    await db.deleteLoginOtp(challengeId);
-    return res.status(429).json({ error: 'Too many incorrect codes. Sign in again to request a new one.' });
+  if (!challenge) return res.status(400).json({ error: invalidCodeMessage });
+  if (Number(challenge.expires_at) <= now || Number(challenge.attempt_count) >= OTP_MAX_ATTEMPTS) {
+    await db.deleteRegistrationOtp(email);
+    return res.status(400).json({ error: invalidCodeMessage });
   }
 
-  const retryAfterSeconds = Math.max(0, Math.ceil((Number(challenge.last_sent_at) + LOGIN_OTP_RESEND_COOLDOWN_MS - now) / 1000));
-  if (retryAfterSeconds > 0) {
-    return res.status(429).json({ error: `Please wait ${retryAfterSeconds} seconds before requesting another code.`, retryAfterSeconds });
+  const suppliedHash = hashOtpCode(challenge.challenge_id, code);
+  const storedHash = String(challenge.otp_hash || '');
+  const isValid = /^[a-f0-9]{64}$/i.test(storedHash) && crypto.timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(suppliedHash, 'hex'));
+  if (!isValid) {
+    const updated = await db.incrementRegistrationOtpAttempts(email, Number(challenge.attempt_count));
+    if (!updated) return res.status(400).json({ error: invalidCodeMessage });
+    if (Number(updated.attempt_count) >= OTP_MAX_ATTEMPTS) {
+      await db.deleteRegistrationOtp(email, updated.otp_hash);
+    }
+    return res.status(400).json({ error: invalidCodeMessage });
   }
 
-  const user = await db.getUserById(challenge.user_id);
-  if (!user) {
-    await db.deleteLoginOtp(challengeId);
-    return res.status(404).json({ error: 'Account not found. Sign in again to continue.' });
+  let userId;
+  try {
+    userId = await db.completeRegistrationOtp(email, Number(challenge.attempt_count), now);
+  } catch (error) {
+    if (isMissingRegistrationOtpSchema(error)) return sendRegistrationOtpSetupError(res);
+    throw error;
+  }
+  if (!userId) return res.status(400).json({ error: invalidCodeMessage });
+
+  const user = await db.getUserById(userId);
+  if (!user) return res.status(500).json({ error: 'Your account was created. Please sign in to continue.' });
+  const token = await db.createSession(user.id);
+  await db.addNotification({
+    userId: user.id,
+    title: 'Welcome to InfraSetu Mangaluru',
+    message: 'Hello ' + user.name + ', your account is active. You can now report issues, track their progress in real-time, and view your complaint history.',
+    type: 'general'
+  }).catch((error) => console.error('[auth] welcome notification could not be created:', error.message));
+  const { passwordHash, ...safeUser } = user;
+  res.status(201).json({ user: safeUser, token });
+});
+
+app.post('/api/auth/register/otp/resend', authLimiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  try {
+    await db.getRegistrationOtpByEmail('schema-check@invalid.local');
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      const user = await db.getUserByEmail(email);
+      const challenge = user ? null : await db.getRegistrationOtpByEmail(email);
+      if (challenge) {
+        await issueRegistrationOtp({
+          userId: challenge.user_id,
+          name: challenge.name,
+          email: challenge.email,
+          phone: challenge.phone,
+          passwordHash: challenge.password_hash
+        }, challenge, true);
+      }
+    }
+  } catch (error) {
+    if (isMissingRegistrationOtpSchema(error)) return sendRegistrationOtpSetupError(res);
+    if (error.code === 'EMAIL_NOT_CONFIGURED' || error.code === 'EMAIL_DELIVERY_FAILED') {
+      console.error(`[auth] registration email delivery failed (${error.code})`);
+    } else if (error.status !== 409) {
+      throw error;
+    }
+  }
+  res.json({ message: REGISTRATION_OTP_GENERIC_MESSAGE });
+});
+
+app.post('/api/auth/password-reset/request', authLimiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Enter a valid email address.' });
+  }
+
+  const genericChallengeId = () => crypto.randomBytes(32).toString('base64url');
+  const genericResponse = () => res.json({
+    message: PASSWORD_RESET_GENERIC_MESSAGE,
+    retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000)
+  });
+
+  try {
+    // Check that the reset table exists before looking up the email, so setup errors
+    // do not reveal whether an account is registered.
+    await db.getPasswordResetOtpById(genericChallengeId());
+    const user = await db.getUserByEmail(email);
+    if (!user) return genericResponse();
+
+    const existingChallenge = await db.getPasswordResetOtpByUser(user.id);
+    await issuePasswordResetOtp(user, existingChallenge);
+    return genericResponse();
+  } catch (error) {
+    if (isMissingPasswordResetSchema(error)) return sendPasswordResetSetupError(res);
+    if (error.code === 'EMAIL_NOT_CONFIGURED' || error.code === 'EMAIL_DELIVERY_FAILED') {
+      console.error(`[auth] password reset email delivery failed (${error.code})`);
+      return genericResponse();
+    }
+    if (error.status === 409) return genericResponse();
+    throw error;
+  }
+});
+
+app.post('/api/auth/password-reset/resend', authLimiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  try {
+    await db.getPasswordResetOtpById(crypto.randomBytes(32).toString('base64url'));
+    const user = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? await db.getUserByEmail(email) : null;
+    if (user) {
+      const challenge = await db.getPasswordResetOtpByUser(user.id);
+      if (challenge) await issuePasswordResetOtp(user, challenge);
+    }
+  } catch (error) {
+    if (isMissingPasswordResetSchema(error)) return sendPasswordResetSetupError(res);
+    if (error.code === 'EMAIL_NOT_CONFIGURED' || error.code === 'EMAIL_DELIVERY_FAILED') {
+      console.error(`[auth] password reset email delivery failed (${error.code})`);
+    } else if (error.status !== 409) {
+      throw error;
+    }
+  }
+  res.json({ message: PASSWORD_RESET_GENERIC_MESSAGE });
+});
+
+app.post('/api/auth/password-reset/verify', authLimiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+  const password = String(req.body?.password || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ error: 'The code is invalid or expired. Request a new one.' });
+  }
+  if (password.length < 8 || password.length > 128) {
+    return res.status(400).json({ error: 'Choose a password between 8 and 128 characters.' });
+  }
+
+  let challenge;
+  try {
+    await db.getPasswordResetOtpById(crypto.randomBytes(32).toString('base64url'));
+    const user = await db.getUserByEmail(email);
+    challenge = user ? await db.getPasswordResetOtpByUser(user.id) : null;
+  } catch (error) {
+    if (isMissingPasswordResetSchema(error)) return sendPasswordResetSetupError(res);
+    throw error;
+  }
+  const invalidCodeMessage = 'The code is invalid or expired. Request a new one.';
+  if (!challenge) return res.status(400).json({ error: invalidCodeMessage });
+  const now = Date.now();
+  if (Number(challenge.expires_at) <= now || Number(challenge.attempt_count) >= OTP_MAX_ATTEMPTS) {
+    await db.deletePasswordResetOtp(challenge.challenge_id);
+    return res.status(400).json({ error: invalidCodeMessage });
+  }
+
+  const suppliedHash = hashOtpCode(challenge.challenge_id, code);
+  const storedHash = String(challenge.otp_hash || '');
+  const isValid = /^[a-f0-9]{64}$/i.test(storedHash) && crypto.timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(suppliedHash, 'hex'));
+  if (!isValid) {
+    const updated = await db.incrementPasswordResetOtpAttempts(challenge.challenge_id, Number(challenge.attempt_count));
+    if (!updated) return res.status(400).json({ error: invalidCodeMessage });
+    if (Number(updated.attempt_count) >= OTP_MAX_ATTEMPTS) {
+      await db.deletePasswordResetOtp(challenge.challenge_id, updated.otp_hash);
+    }
+    return res.status(400).json({ error: invalidCodeMessage });
   }
 
   try {
-    const result = await issueLoginOtp(user, challenge.expected_role, challenge);
-    if (!result.sent) {
-      const wait = Math.max(1, Math.ceil((Number(result.challenge.last_sent_at) + LOGIN_OTP_RESEND_COOLDOWN_MS - Date.now()) / 1000));
-      return res.status(429).json({ error: `Please wait ${wait} seconds before requesting another code.`, retryAfterSeconds: wait });
-    }
-    res.json(loginOtpPayload(result.challenge, user.email));
+    const completed = await db.completePasswordReset(challenge.challenge_id, Number(challenge.attempt_count), now, password);
+    if (!completed) return res.status(400).json({ error: invalidCodeMessage });
   } catch (error) {
-    if (isMissingLoginOtpTable(error)) return sendLoginOtpSetupError(res);
-    if (error.code === 'EMAIL_NOT_CONFIGURED') {
-      console.error('[auth] Brevo login email is not configured');
-      return res.status(503).json({ error: 'Email verification is not configured yet. Please contact the site administrator.' });
-    }
-    if (error.code === 'EMAIL_DELIVERY_FAILED') {
-      return res.status(503).json({ error: 'We could not send your sign-in code. Please try again shortly.' });
-    }
-    if (error.status) return res.status(error.status).json({ error: error.message });
+    if (isMissingPasswordResetSchema(error)) return sendPasswordResetSetupError(res);
     throw error;
   }
+  res.json({ ok: true, message: 'Password updated. Sign in with your new password.' });
 });
 
 app.get('/api/auth/me', async (req, res) => {
