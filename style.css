@@ -1472,29 +1472,6 @@ h1, h2, h3, p, .page-title, .complaint-card-title { overflow-wrap: anywhere; }
 }
 .report-ai-result > strong { color: var(--brand-800); font-size: 13px; }
 .report-ai-actions button:disabled { opacity: .55; cursor: not-allowed; }
-.report-summary-note {
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-alt);
-  color: var(--ink-700);
-}
-.report-summary-note > strong { color: var(--ink-900); font-size: 13px; }
-.report-summary-note > p { margin: 5px 0 0; color: var(--ink-500); font-size: 12px; line-height: 1.55; }
-.report-summary-preview {
-  margin-top: 10px;
-  padding: 11px 12px;
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--ink-800);
-  font-size: 13px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-}
-.report-summary-preview[hidden] { display: none; }
-body.dark .report-summary-note { background: #242a2c; border-color: #424a4c; }
-body.dark .report-summary-note > strong { color: #f4f0e9; }
-body.dark .report-summary-preview { background: #192022; color: #eee8df; }
 
 .password-input-wrap { position: relative; width: 100%; }
 .password-input-wrap .form-input { width: 100%; padding-right: 74px; }

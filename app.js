@@ -1516,17 +1516,20 @@ function renderReportPage() {
             <div id="reportMiniMap" class="location-mini-map"></div>
           </div>
 
-          <!-- Step 3: Report Summary & Evidence -->
+          <!-- Step 3: Description & Evidence -->
           <div class="form-section-title">
             <span class="user-avatar-sm" style="width: 24px; height: 24px; font-size: 11px;">3</span>
-            Report Summary & Photo Evidence
+            Description & Photographic Proof
           </div>
 
-          <div class="report-summary-note" style="margin-bottom: 20px;">
-            <strong>Report summary</strong>
-            <p id="reportDescriptionPrompt">Add a photo and use photo assistance to create a detailed summary. If you skip AI assistance, a short summary will be made from the selected issue type and area.</p>
-            <div id="reportDescriptionPreview" class="report-summary-preview" aria-live="polite" hidden></div>
-            <input id="reportDescription" type="hidden" value="">
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; font-weight: 800; font-size: 13px; margin-bottom: 8px;">
+              Detailed Description <sup>*</sup>
+            </label>
+            <textarea id="reportDescription" class="form-textarea" rows="4" maxlength="500" placeholder="Describe what happened, how long the issue has existed, and any specific hazards..." required></textarea>
+            <div style="text-align: right; font-size: 11px; color: var(--ink-400); margin-top: 4px;">
+              <span id="reportCharCount">0</span>/500 characters
+            </div>
           </div>
 
           <div class="report-ai-panel" style="margin: -4px 0 24px;">
@@ -1858,6 +1861,11 @@ function renderReportPage() {
 
   document.getElementById('reportTitle')?.addEventListener('input', scheduleDuplicateCheck);
 
+  document.getElementById('reportDescription')?.addEventListener('input', (event) => {
+    const counter = document.getElementById('reportCharCount');
+    if (counter) counter.textContent = String(event.target.value.length);
+  });
+
   // GPS Locate Button
   document.getElementById('reportGpsBtn')?.addEventListener('click', () => {
     if (!navigator.geolocation) return showToast('Geolocation not supported by your browser', 'error');
@@ -1970,11 +1978,8 @@ function renderReportPage() {
     if (suggestion.title && titleInput) titleInput.value = suggestion.title;
     if (suggestion.description && descriptionInput) {
       descriptionInput.value = suggestion.description;
-      const descriptionPreview = document.getElementById('reportDescriptionPreview');
-      if (descriptionPreview) {
-        descriptionPreview.textContent = suggestion.description;
-        descriptionPreview.hidden = false;
-      }
+      const counter = document.getElementById('reportCharCount');
+      if (counter) counter.textContent = String(descriptionInput.value.length);
     }
     if (suggestion.suggestedCategory && CATEGORIES[suggestion.suggestedCategory]) {
       selectedCategory = suggestion.suggestedCategory;
@@ -2072,21 +2077,9 @@ function renderReportPage() {
     const detectedWard = assignWard(chosenLat, chosenLng);
     const area = document.getElementById('reportArea')?.value || (detectedWard && detectedWard.area) || '';
     const landmark = document.getElementById('reportLandmark')?.value.trim();
-    let description = document.getElementById('reportDescription')?.value.trim();
+    const description = document.getElementById('reportDescription')?.value.trim();
     const priority = document.getElementById('reportPriority')?.value;
     const phone = document.getElementById('reportPhone')?.value.trim();
-
-    if (!description && selectedCategory) {
-      const reportArea = area || 'Mangaluru';
-      description = title
-        ? `Reported issue: ${title}. Photo evidence is attached for review.`
-        : `${selectedCategory} reported in ${reportArea}. Photo evidence is attached for review.`;
-      const descriptionPreview = document.getElementById('reportDescriptionPreview');
-      if (descriptionPreview) {
-        descriptionPreview.textContent = description;
-        descriptionPreview.hidden = false;
-      }
-    }
 
     if (!selectedCategory || !description) {
       showToast('Please choose a category and describe the issue', 'error');
