@@ -1,0 +1,19 @@
+{
+  "name": "server",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.2.1",
+    "multer": "^2.4.0",
+    "nanoid": "^6.0.1"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.34.0"
+  }
+}
