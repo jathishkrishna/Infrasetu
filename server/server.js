@@ -458,20 +458,7 @@ CATEGORY_MAP['Beach / Public Space Litter'] = CATEGORY_MAP['Garbage and waste ma
 CATEGORY_MAP['Traffic / Parking'] = CATEGORY_MAP['Traffic problems'];
 CATEGORY_MAP['Other'] = CATEGORY_MAP['Other civic issues'];
 
-const AI_CATEGORIES = [
-  'Road damage and potholes',
-  'Garbage and waste management',
-  'Water leakage',
-  'Drainage and sewage',
-  'Streetlight failure',
-  'Electricity and exposed wires',
-  'Public safety',
-  'Traffic problems',
-  'Park and public-space maintenance',
-  'Other civic issues'
-];
 const AI_LANGUAGES = new Set(['English', 'Kannada', 'Tulu']);
-const AI_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 function aiText(value, maxLength) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
@@ -510,31 +497,6 @@ app.post('/api/ai/translate', requireAuth, aiLimiter, async (req, res) => {
     res.json(translation);
   } catch (error) {
     sendAiError(res, error);
-  }
-});
-
-app.post('/api/ai/analyze-photo', requireAuth, aiLimiter, upload.single('image'), async (req, res) => {
-  const file = req.file;
-  if (!file) return res.status(400).json({ error: 'Choose a photo to analyze.' });
-  if (!file.mimetype || !AI_IMAGE_TYPES.has(file.mimetype.toLowerCase())) {
-    discardFiles([file]);
-    return res.status(400).json({ error: 'Use a JPG, PNG, WEBP, or GIF photo for AI analysis.' });
-  }
-
-  try {
-    const buffer = await fs.promises.readFile(file.path);
-    const suggestion = await ai.analyzePhoto({
-      image: { buffer, mimeType: file.mimetype },
-      description: aiText(req.body?.description, 1000),
-      category: AI_CATEGORIES.includes(req.body?.category) ? req.body.category : '',
-      language: validAiLanguage(req.body?.language),
-      categories: AI_CATEGORIES
-    });
-    res.json(suggestion);
-  } catch (error) {
-    sendAiError(res, error);
-  } finally {
-    discardFiles([file]);
   }
 });
 

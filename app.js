@@ -1533,9 +1533,9 @@ function renderReportPage() {
           </div>
 
           <div class="report-ai-panel" style="margin: -4px 0 24px;">
-            <div style="font-weight: 800; color: var(--ink-800);">✨ Translation & photo assistance</div>
+            <div style="font-weight: 800; color: var(--ink-800);">✨ Translation assistance</div>
             <p id="reportAiStatus" style="margin: 5px 0 12px; font-size: 12px; color: var(--ink-500);">
-              Translate your description or get suggestions based on an uploaded photo. Review everything before submitting.
+              Translate your description into your preferred language. Review the translation before using it.
             </p>
             <div class="report-ai-actions">
               <label class="report-ai-language">
@@ -1549,7 +1549,7 @@ function renderReportPage() {
               <button id="aiTranslateBtn" class="btn btn-ghost btn-sm" type="button" disabled>↔ Translate text</button>
             </div>
             <small style="display:block; margin-top:10px; color:var(--ink-500); line-height:1.5;">
-              Your report text or selected photo is sent to the configured AI service when you request help. Review suggestions for accuracy; Kannada and Tulu translations may need a human check.
+              Your report text is sent to the configured AI service when you request a translation. Kannada and Tulu translations may need a human check.
             </small>
             <div id="reportAiTranslationResult"></div>
             <input id="reportDescriptionEnglish" type="hidden" value="">
@@ -1576,10 +1576,6 @@ function renderReportPage() {
               </label>
             </div>
             <div id="reportUploadPreviews" class="upload-previews"></div>
-            <div style="margin-top:12px;">
-              <button id="aiAnalyzePhotoBtn" class="btn btn-ghost btn-sm" type="button" disabled>📷 Suggest report from photo</button>
-              <div id="reportAiPhotoResult"></div>
-            </div>
           </div>
 
           <!-- Step 4: Citizen Contact Info -->
@@ -1931,40 +1927,32 @@ function renderReportPage() {
     renderUploadPreviews();
   };
 
-  // Translation and photo suggestions stay editable and never change a report until
-  // the resident presses the apply button.
-  const aiSuggestions = { translation: null, photo: null };
+  // A translation never changes the report until the resident applies it.
+  const aiSuggestions = { translation: null };
   let aiEnabled = false;
   let aiBusy = false;
   const aiStatus = document.getElementById('reportAiStatus');
   const aiLanguage = document.getElementById('reportAiLanguage');
   const aiTranslateBtn = document.getElementById('aiTranslateBtn');
-  const aiAnalyzePhotoBtn = document.getElementById('aiAnalyzePhotoBtn');
 
   function updateAIButtons() {
     const hasText = !!(document.getElementById('reportDescription')?.value.trim() || document.getElementById('reportTitle')?.value.trim());
-    const hasPhoto = selectedFiles.some(file => file.type && file.type.startsWith('image/'));
     if (aiLanguage) aiLanguage.disabled = !aiEnabled || aiBusy;
     if (aiTranslateBtn) aiTranslateBtn.disabled = !aiEnabled || aiBusy || !hasText;
-    if (aiAnalyzePhotoBtn) aiAnalyzePhotoBtn.disabled = !aiEnabled || aiBusy || !hasPhoto;
   }
 
   function showAiSuggestion(kind, suggestion) {
     aiSuggestions[kind] = suggestion;
-    const target = document.getElementById(kind === 'photo' ? 'reportAiPhotoResult' : 'reportAiTranslationResult');
+    const target = document.getElementById('reportAiTranslationResult');
     if (!target) return;
-    const categoryHtml = suggestion.suggestedCategory ? `
-      <div style="margin-top:8px; font-size:12px;"><b>Suggested category:</b> ${escapeHtml(suggestion.suggestedCategory)}</div>` : '';
-    const observationHtml = suggestion.observation ? `
-      <div style="margin-top:8px; font-size:12px; color:var(--ink-600);"><b>Note:</b> ${escapeHtml(suggestion.observation)}</div>` : '';
     const englishHtml = suggestion.descriptionEnglish ? `
       <div style="margin-top:10px; font-size:12px; color:var(--ink-600);"><b>English version for staff:</b><br><span style="white-space:pre-wrap;">${escapeHtml(suggestion.descriptionEnglish)}</span></div>` : '';
     target.innerHTML = `
       <div class="report-ai-result">
-        <strong>${kind === 'photo' ? 'Photo suggestions' : 'Translation'}</strong>
+        <strong>Translation</strong>
         ${suggestion.title ? `<div style="margin-top:8px; font-size:13px;"><b>Title:</b> ${escapeHtml(suggestion.title)}</div>` : ''}
         ${suggestion.description ? `<div style="margin-top:6px; font-size:13px; white-space:pre-wrap;"><b>Description:</b> ${escapeHtml(suggestion.description)}</div>` : ''}
-        ${categoryHtml}${observationHtml}${englishHtml}
+        ${englishHtml}
         <button type="button" id="applyAi-${kind}" class="btn btn-primary btn-sm" style="margin-top:12px;">Use these suggestions</button>
       </div>`;
     document.getElementById(`applyAi-${kind}`)?.addEventListener('click', () => applyAiSuggestion(kind));
@@ -1981,20 +1969,11 @@ function renderReportPage() {
       const counter = document.getElementById('reportCharCount');
       if (counter) counter.textContent = String(descriptionInput.value.length);
     }
-    if (suggestion.suggestedCategory && CATEGORIES[suggestion.suggestedCategory]) {
-      selectedCategory = suggestion.suggestedCategory;
-      document.querySelectorAll('.category-radio-card').forEach(card => {
-        card.classList.toggle('selected', card.getAttribute('data-category') === selectedCategory);
-      });
-      const catConfig = getCategoryConfig(selectedCategory);
-      const deptPreview = document.getElementById('deptPreviewBox');
-      if (deptPreview) deptPreview.textContent = `${catConfig.dept} (SLA: ${catConfig.sla})`;
-    }
     const englishInput = document.getElementById('reportDescriptionEnglish');
     if (englishInput) englishInput.value = suggestion.descriptionEnglish || '';
     scheduleDuplicateCheck();
     updateAIButtons();
-    showToast('Photo suggestions added. Please review them before submitting.', 'success');
+    showToast('Translation applied. Please review it before submitting.', 'success');
   }
 
   async function runAiAction(button, busyLabel, action) {
@@ -2006,7 +1985,7 @@ function renderReportPage() {
     updateAIButtons();
     try {
       const result = await action();
-      if (aiStatus) aiStatus.textContent = 'Review the suggestion below. It will only be used if you choose to apply it.';
+      if (aiStatus) aiStatus.textContent = 'Review the translation below. It will only be used if you choose to apply it.';
       return result;
     } catch (error) {
       if (aiStatus) aiStatus.textContent = error.message || 'The AI helper could not complete this request.';
@@ -2031,19 +2010,6 @@ function renderReportPage() {
     return result;
   }));
 
-  aiAnalyzePhotoBtn?.addEventListener('click', () => runAiAction(aiAnalyzePhotoBtn, 'Analyzing photo…', async () => {
-    const image = selectedFiles.find(file => file.type && file.type.startsWith('image/'));
-    if (!image) throw new Error('Add a photo first.');
-    const formData = new FormData();
-    formData.append('image', image);
-    formData.append('description', document.getElementById('reportDescription')?.value || '');
-    formData.append('category', selectedCategory || '');
-    formData.append('language', aiLanguage?.value || 'English');
-    const result = await apiRequest('/api/ai/analyze-photo', { method: 'POST', body: formData });
-    showAiSuggestion('photo', result);
-    return result;
-  }));
-
   // Keep an AI translation from becoming stale after the resident edits the draft.
   const clearAiTranslation = () => {
     const englishInput = document.getElementById('reportDescriptionEnglish');
@@ -2057,8 +2023,8 @@ function renderReportPage() {
     aiEnabled = !!enabled;
     if (aiStatus) {
       aiStatus.textContent = aiEnabled
-        ? 'Translation and photo assistance are ready. Review suggestions before submitting.'
-        : 'Translation and photo assistance are not enabled on this server. You can still submit your report normally.';
+        ? 'Translation assistance is ready. Review the translation before applying it.'
+        : 'Translation assistance is not enabled on this server. You can still submit your report normally.';
     }
     updateAIButtons();
   }).catch(() => {
