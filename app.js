@@ -3431,7 +3431,8 @@ function renderLoginPage(loginType = 'citizen') {
   const app = document.getElementById('app');
   app.innerHTML = `
     <div class="container narrow" style="padding: 60px 0;">
-      <div class="card" style="max-width: 460px; margin: auto; padding: 40px; border-radius: var(--radius-xl);">
+      <div class="card login-card" style="max-width: 460px; margin: auto; padding: 40px; border-radius: var(--radius-xl);">
+        <a class="login-back-link" href="/" data-link aria-label="Back to home">← Back to home</a>
         <div style="text-align: center; margin-bottom: 28px;">
           <span class="brand-mark" style="margin: 0 auto 14px; width: 48px; height: 48px; font-size: 18px;">IS</span>
           <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800; margin: 0 0 6px;">${adminLogin ? 'Admin Sign In' : 'Citizen Sign In'}</h1>

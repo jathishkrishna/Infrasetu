@@ -2547,3 +2547,43 @@ body.dark .home-category-city-watermark { color: #a8b697; opacity: .15; }
 body.dark .cat-card-meta { color: #c5c0b8; }
 body.dark .cat-card-meta b { color: #f4f0e9; }
 body.dark .cat-card-meta strong { color: #ffad63; }
+
+.login-card { position: relative; }
+.login-back-link {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-alt);
+  color: var(--ink-600);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.login-back-link:hover {
+  background: var(--surface);
+  border-color: var(--brand-300);
+  color: var(--ink-900);
+}
+.login-back-link:focus-visible { outline: 3px solid var(--brand-400); outline-offset: 3px; }
+body.dark .login-back-link {
+  background: #303539;
+  border-color: #51575a;
+  color: #e7e3da;
+}
+body.dark .login-back-link:hover {
+  background: #394047;
+  border-color: #899196;
+  color: #fffaf2;
+}
+
+@media (max-width: 480px) {
+  .login-back-link { top: 12px; left: 12px; padding: 7px 9px; font-size: 12px; }
+}
