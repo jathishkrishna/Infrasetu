@@ -53,11 +53,23 @@ create table if not exists public.complaints (
   priority text,
   area text,
   department text,
+  description_text text,
   reporter_id text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   doc jsonb not null default '{}'::jsonb
 );
+
+-- Keep the searchable/manual description in a regular column as well as in `doc`.
+-- Safe for existing installations; existing descriptions are copied without
+-- overwriting any value already present in description_text.
+alter table public.complaints
+  add column if not exists description_text text;
+
+update public.complaints
+set description_text = nullif(btrim(doc->>'description'), '')
+where description_text is null
+  and nullif(btrim(doc->>'description'), '') is not null;
 
 create table if not exists public.notifications (
   id text primary key,

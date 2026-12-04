@@ -131,6 +131,7 @@ const complaintRow = (c) => ({
   priority: c.priority || null,
   area: c.area || null,
   department: c.department || null,
+  description_text: c.description || c.descriptionText || null,
   reporter_id: c.reporterId || null,
   created_at: c.createdAt || new Date().toISOString(),
   updated_at: c.updatedAt || c.createdAt || new Date().toISOString(),
