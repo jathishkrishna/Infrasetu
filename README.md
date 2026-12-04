@@ -62,7 +62,7 @@ Requirements: Node.js 18 or newer and a configured Supabase project.
 
 3. Open `http://localhost:3000`.
 
-The app uses the Supabase `users`, `sessions`, `complaints`, `counters`, and `notifications` tables. Configure the required tables in Supabase before starting the server. Uploaded evidence is stored in the configured Supabase Storage bucket.
+The app uses the Supabase `users`, `sessions`, `complaints`, `counters`, and `notifications` tables. For a fresh or incomplete Supabase database, open `server/schema.sql` and run it in **Supabase Dashboard → SQL Editor** before starting the server. The script safely creates missing tables and the complaint ID counter without deleting existing data. Uploaded evidence is stored in the configured Supabase Storage bucket.
 
 The report form includes optional AI photo suggestions, report writing, and English/Kannada/Tulu translation. These tools use the OpenAI Responses API from the server, so the API key is never sent to the browser. For a fresh setup, copy [`server/.env.example`](server/.env.example) to `server/.env` and fill in the Supabase settings. If `server/.env` already exists, add `OPENAI_API_KEY` there to enable AI. `OPENAI_MODEL` can override the default model. Residents choose whether to use each suggestion; photos and text are sent to the configured AI service only when they click an AI action. AI-generated English translations are shown to staff for review.
 

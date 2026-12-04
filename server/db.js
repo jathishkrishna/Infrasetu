@@ -161,7 +161,14 @@ async function init() {
   const { count, error } = await sb.from('users').select('id', { count: 'exact', head: true });
   if (error) {
     throw new Error(`Could not reach the Supabase "users" table: ${error.message}. ` +
-      'Did you run schema.sql in the Supabase SQL editor, and are SUPABASE_URL / SUPABASE_SECRET_KEY correct in .env?');
+      'Run server/schema.sql in the Supabase SQL editor, and check SUPABASE_URL / SUPABASE_SECRET_KEY in server/.env.');
+  }
+  for (const table of ['sessions', 'complaints', 'counters', 'notifications']) {
+    const { error: tableError } = await sb.from(table).select('*', { head: true }).limit(1);
+    if (tableError) {
+      throw new Error(`[db] Supabase table "${table}" is unavailable: ${tableError.message}. ` +
+        'Run server/schema.sql in the Supabase SQL editor, then restart the server.');
+    }
   }
   if (count === 0) {
     must(await sb.from('users').insert([
