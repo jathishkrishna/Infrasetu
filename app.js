@@ -90,6 +90,19 @@ const CATEGORY_ALIASES = {
   'Other': 'Other civic issues'
 };
 
+const REPORT_LANGUAGES = [
+  { code: 'en-IN', name: 'English' },
+  { code: 'kn-IN', name: 'Kannada · ಕನ್ನಡ' },
+  { code: 'tcy-IN', name: 'Tulu · ತುಳು' },
+  { code: 'ml-IN', name: 'Malayalam · മലയാളം' },
+  { code: 'hi-IN', name: 'Hindi · हिन्दी' },
+  { code: 'kok-IN', name: 'Konkani · कोंकणी' }
+];
+
+function reportLanguageName(code) {
+  return REPORT_LANGUAGES.find(language => language.code === code)?.name || 'English';
+}
+
 function getCategoryConfig(cat) {
   const normalized = CATEGORY_ALIASES[cat] || cat;
   return CATEGORIES[normalized] || CATEGORIES['Other civic issues'];
@@ -782,6 +795,22 @@ async function renderHomePage() {
       </div>
     </section>
 
+    <section class="home-resolved-section" aria-labelledby="homeResolvedHeading">
+      <div class="container home-resolved-container">
+        <div class="home-resolved-heading">
+          <div>
+            <span class="eyebrow">VISIBLE CITY PROGRESS</span>
+            <h2 id="homeResolvedHeading">Resolved in Mangaluru</h2>
+            <p>See what changed, when work was completed, and whether a resolution photo was shared.</p>
+          </div>
+          <a class="home-resolved-all-link" href="/complaints" data-link>Explore all reports <span>→</span></a>
+        </div>
+        <div id="homeResolvedGrid" class="home-resolved-grid" aria-live="polite">
+          <div class="home-loading-message" role="status">Loading resolved reports…</div>
+        </div>
+      </div>
+    </section>
+
     <section class="home-feature-section" id="why-infrasetu">
       <svg class="home-nature-watermark" viewBox="0 0 520 340" aria-hidden="true" focusable="false">
         <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
@@ -944,6 +973,20 @@ async function renderHomePage() {
       }
     }
 
+    const resolvedGrid = document.getElementById('homeResolvedGrid');
+    if (resolvedGrid) {
+      const resolvedReports = recent
+        .filter(c => c.status === 'Resolved' && c.isPublic !== false && c.reviewStatus !== 'held')
+        .sort((a, b) => new Date(b.resolvedAt || b.updatedAt || b.createdAt) - new Date(a.resolvedAt || a.updatedAt || a.createdAt));
+      resolvedGrid.innerHTML = resolvedReports.length
+        ? resolvedReports.slice(0, 3).map(renderResolvedReportCard).join('')
+        : `<div class="home-resolved-empty">
+            <span class="home-resolved-empty-icon" aria-hidden="true">✓</span>
+            <div><strong>The first resolution will appear here.</strong><p>Once a civic team completes a report, its update and any shared proof photo will be shown here.</p></div>
+            <a href="/complaints" data-link>View current reports <span>→</span></a>
+          </div>`;
+    }
+
     // Initialize Hero Leaflet Map Preview
     const previewEl = document.getElementById('heroMapPreview');
     if (previewEl && typeof L !== 'undefined') {
@@ -1028,6 +1071,35 @@ function renderComplaintCard(c) {
         </div>
       </div>
     </article>
+  `;
+}
+
+function renderResolvedReportCard(c) {
+  const category = getCategoryConfig(c.category);
+  const resolvedAt = c.resolvedAt || c.updatedAt || c.createdAt;
+  const resolutionEntry = Array.isArray(c.statusHistory)
+    ? [...c.statusHistory].reverse().find(entry => entry.status === 'Resolved')
+    : null;
+  const note = String(c.resolutionRemarks || resolutionEntry?.remarks || 'The civic team marked this report as resolved.').trim();
+  const proofMarkup = c.resolutionPhoto
+    ? `<img src="${escapeHtml(c.resolutionPhoto)}" alt="Resolution photo for ${escapeHtml(c.title)}" loading="lazy"><span class="resolved-proof-label">Resolution photo</span>`
+    : `<div class="home-resolved-no-photo"><span aria-hidden="true">${category.emoji}</span><small>No resolution photo shared</small></div>`;
+
+  return `
+    <a class="home-resolved-card" href="/track?id=${encodeURIComponent(c.id)}" data-link aria-label="View resolved report ${escapeHtml(c.title)}">
+      <div class="home-resolved-photo">${proofMarkup}</div>
+      <div class="home-resolved-card-body">
+        <div class="home-resolved-meta">
+          <span class="home-resolved-badge"><span aria-hidden="true">✓</span> Resolved</span>
+          <time datetime="${escapeHtml(resolvedAt || '')}">${escapeHtml(formatDate(resolvedAt))}</time>
+        </div>
+        <span class="home-resolved-category" style="--resolved-category:${category.color}">${category.emoji} ${escapeHtml(c.category)}</span>
+        <h3>${escapeHtml(c.title)}</h3>
+        <p class="home-resolved-area">⌖ ${escapeHtml(c.area || 'Mangaluru')}</p>
+        <p class="home-resolved-note">${escapeHtml(note.length > 150 ? `${note.slice(0, 147).trimEnd()}…` : note)}</p>
+        <span class="home-resolved-link">View progress <span aria-hidden="true">→</span></span>
+      </div>
+    </a>
   `;
 }
 
@@ -1526,7 +1598,18 @@ function renderReportPage() {
             <label style="display: block; font-weight: 800; font-size: 13px; margin-bottom: 8px;">
               Detailed Description <sup>*</sup>
             </label>
+            <div style="margin-bottom: 10px;">
+              <label for="reportLanguage" style="display: block; font-weight: 700; font-size: 12px; margin-bottom: 6px;">Report language</label>
+              <select id="reportLanguage" class="form-select" aria-describedby="reportLanguageHelp">
+                ${REPORT_LANGUAGES.map(language => `<option value="${language.code}">${language.name}</option>`).join('')}
+              </select>
+            </div>
             <textarea id="reportDescription" class="form-textarea" rows="4" maxlength="500" placeholder="Describe what happened, how long the issue has existed, and any specific hazards..." required></textarea>
+            <div class="report-voice-controls">
+              <button id="reportVoiceButton" class="btn btn-ghost btn-sm" type="button" aria-pressed="false">🎙️ Start voice typing</button>
+              <span id="reportVoiceStatus" role="status" aria-live="polite">Type in your selected language or use voice typing.</span>
+            </div>
+            <small id="reportLanguageHelp" class="report-language-help">Voice typing depends on your browser and its support for the selected language. When started, your browser may send audio to its speech service; InfraSetu receives only the text you submit. You can always type instead.</small>
             <div style="text-align: right; font-size: 11px; color: var(--ink-400); margin-top: 4px;">
               <span id="reportCharCount">0</span>/500 characters
             </div>
@@ -1839,6 +1922,96 @@ function renderReportPage() {
     if (counter) counter.textContent = String(event.target.value.length);
   });
 
+  const reportDescriptionInput = document.getElementById('reportDescription');
+  const reportLanguageInput = document.getElementById('reportLanguage');
+  const reportVoiceButton = document.getElementById('reportVoiceButton');
+  const reportVoiceStatus = document.getElementById('reportVoiceStatus');
+  const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let reportVoiceRecognition = null;
+  reportDescriptionInput.lang = reportLanguageInput.value;
+  reportLanguageInput.addEventListener('change', () => {
+    reportDescriptionInput.lang = reportLanguageInput.value;
+    if (reportVoiceRecognition) {
+      reportVoiceRecognition.stop();
+      reportVoiceStatus.textContent = 'Language changed. Voice typing stopped; start it again to use the new language.';
+    }
+  });
+
+  if (!SpeechRecognitionApi) {
+    reportVoiceButton.disabled = true;
+    reportVoiceStatus.textContent = 'Voice typing is not supported in this browser. Please type your report.';
+  } else {
+    reportVoiceButton.addEventListener('click', () => {
+      if (reportVoiceRecognition) {
+        reportVoiceRecognition.stop();
+        reportVoiceStatus.textContent = 'Stopping voice typing…';
+        return;
+      }
+
+      const recognition = new SpeechRecognitionApi();
+      const startingText = reportDescriptionInput.value.trim();
+      recognition.lang = reportLanguageInput.value;
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      reportVoiceRecognition = recognition;
+      reportVoiceStatus.dataset.error = '';
+
+      recognition.onstart = () => {
+        reportVoiceButton.textContent = '⏹ Stop voice typing';
+        reportVoiceButton.setAttribute('aria-pressed', 'true');
+        reportVoiceStatus.textContent = `Listening in ${reportLanguageName(reportLanguageInput.value)}…`;
+      };
+
+      recognition.onresult = (event) => {
+        if (!reportDescriptionInput.isConnected) {
+          recognition.abort();
+          return;
+        }
+        const spokenText = Array.from(event.results)
+          .map(result => result[0]?.transcript || '')
+          .join(' ')
+          .trim();
+        reportDescriptionInput.value = [startingText, spokenText].filter(Boolean).join(' ').slice(0, 500);
+        reportDescriptionInput.dispatchEvent(new Event('input', { bubbles: true }));
+        reportVoiceStatus.textContent = 'Listening… review the transcribed text before submitting.';
+      };
+
+      recognition.onerror = (event) => {
+        const messages = {
+          'not-allowed': 'Microphone access was denied. You can type the report instead.',
+          'language-not-supported': `Voice typing is unavailable for ${reportLanguageName(reportLanguageInput.value)} in this browser. Choose another language or type.`,
+          'no-speech': 'No speech was detected. Try again or type the report.',
+          network: 'The browser speech service could not be reached. You can type the report instead.',
+          'service-not-allowed': 'Voice typing is unavailable. You can type the report instead.'
+        };
+        reportVoiceStatus.dataset.error = 'true';
+        reportVoiceStatus.textContent = messages[event.error] || 'Voice typing stopped. You can continue by typing.';
+      };
+
+      recognition.onend = () => {
+        if (reportVoiceRecognition === recognition) reportVoiceRecognition = null;
+        reportVoiceButton.textContent = '🎙️ Start voice typing';
+        reportVoiceButton.setAttribute('aria-pressed', 'false');
+        if (!reportVoiceStatus.dataset.error) reportVoiceStatus.textContent = 'Voice typing stopped. Review and edit the text before submitting.';
+      };
+
+      try {
+        recognition.start();
+      } catch (_error) {
+        reportVoiceRecognition = null;
+        reportVoiceStatus.textContent = 'Could not start voice typing. Check microphone access or type the report.';
+      }
+    });
+
+    const reportVoiceObserver = new MutationObserver(() => {
+      if (!reportDescriptionInput.isConnected) {
+        if (reportVoiceRecognition) reportVoiceRecognition.abort();
+        reportVoiceObserver.disconnect();
+      }
+    });
+    reportVoiceObserver.observe(document.getElementById('app'), { childList: true });
+  }
+
   // GPS Locate Button
   document.getElementById('reportGpsBtn')?.addEventListener('click', () => {
     if (!navigator.geolocation) return showToast('Geolocation not supported by your browser', 'error');
@@ -1907,6 +2080,11 @@ function renderReportPage() {
   const form = document.getElementById('reportIssueForm');
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (reportVoiceRecognition) {
+      reportVoiceRecognition.stop();
+      showToast('Voice typing stopped. Review the text, then submit again.', 'info');
+      return;
+    }
     const submitBtn = document.getElementById('reportSubmitBtn');
     submitBtn.disabled = true;
     submitBtn.innerHTML = `<span>Preparing report...</span>`;
@@ -1916,6 +2094,7 @@ function renderReportPage() {
     const area = document.getElementById('reportArea')?.value || (detectedWard && detectedWard.area) || '';
     const landmark = document.getElementById('reportLandmark')?.value.trim();
     const description = document.getElementById('reportDescription')?.value.trim();
+    const descriptionLanguage = document.getElementById('reportLanguage')?.value || 'en-IN';
     const priority = document.getElementById('reportPriority')?.value;
     const phone = document.getElementById('reportPhone')?.value.trim();
 
@@ -1973,6 +2152,7 @@ function renderReportPage() {
         zone: ward ? ward.office : '',
         landmark,
         description,
+        descriptionLanguage,
         priority,
         phone,
         lat: chosenLat,
@@ -2416,6 +2596,7 @@ async function loadAndRenderTrackingDetails(id, { silent = false } = {}) {
           <label style="display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; color: var(--ink-400); margin-bottom: 6px;">
             Citizen Description
           </label>
+          ${c.descriptionLanguage ? `<small style="display:block; color:var(--ink-500); font-size:11px; margin-bottom:8px;">Submitted in ${escapeHtml(reportLanguageName(c.descriptionLanguage))}</small>` : ''}
           <p style="margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-800);">
             ${escapeHtml(c.description)}
           </p>
@@ -3424,7 +3605,24 @@ function renderLoginPage(loginType = 'citizen') {
           </button>
         </form>
 
-        <div style="text-align: center; margin-top: 24px; font-size: 13px; color: var(--ink-500);">
+        <section id="loginOtpPanel" hidden aria-labelledby="loginOtpHeading" style="margin-top: 20px;">
+          <h2 id="loginOtpHeading" style="font-size: 18px; margin: 0 0 8px;">Check your email</h2>
+          <p id="loginOtpMessage" style="color: var(--ink-500); font-size: 13px; margin: 0 0 18px;">Enter the six-digit sign-in code we sent you.</p>
+          <form id="loginOtpForm">
+            <div style="margin-bottom: 18px;">
+              <label for="loginOtpCode" style="display: block; font-weight: 800; font-size: 12px; margin-bottom: 6px;">Email verification code</label>
+              <input id="loginOtpCode" class="form-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required aria-describedby="loginOtpStatus">
+            </div>
+            <button class="btn btn-primary btn-lg" style="width: 100%;" type="submit">Verify and sign in →</button>
+          </form>
+          <p id="loginOtpStatus" role="status" aria-live="polite" style="min-height: 18px; color: var(--ink-500); font-size: 13px; margin: 12px 0;"></p>
+          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px;">
+            <button id="loginOtpResend" type="button" class="link-button" disabled>Resend code</button>
+            <button id="loginOtpBack" type="button" class="link-button">Use another account</button>
+          </div>
+        </section>
+
+        <div id="loginLinks" style="text-align: center; margin-top: 24px; font-size: 13px; color: var(--ink-500);">
           ${adminLogin
             ? 'Citizen? <a href="/citizen-login" data-link style="font-weight: 800; color: var(--brand-700);">Sign in here</a>'
             : 'Don\'t have an account? <a href="/register" data-link style="font-weight: 800; color: var(--brand-700);">Register here</a><div style="margin-top: 10px;">Municipal staff? <a href="/admin-login" data-link style="font-weight: 800; color: var(--brand-700);">Admin sign in</a></div>'}
@@ -3435,10 +3633,50 @@ function renderLoginPage(loginType = 'citizen') {
 
   bindPasswordVisibility(app);
 
-  document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
+  let otpChallengeId = null;
+  let resendTimer = null;
+  const loginForm = document.getElementById('loginForm');
+  const otpPanel = document.getElementById('loginOtpPanel');
+  const otpStatus = document.getElementById('loginOtpStatus');
+  const resendButton = document.getElementById('loginOtpResend');
+
+  function startResendCountdown(seconds) {
+    if (resendTimer) clearTimeout(resendTimer);
+    const resendAt = Date.now() + Math.max(0, Number(seconds) || 0) * 1000;
+    const updateCountdown = () => {
+      if (!otpPanel || otpPanel.hidden || !resendButton?.isConnected) return;
+      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      resendButton.disabled = remaining > 0;
+      resendButton.textContent = remaining > 0 ? `Resend code in ${remaining}s` : 'Resend code';
+      if (remaining > 0) resendTimer = setTimeout(updateCountdown, 1000);
+    };
+    updateCountdown();
+  }
+
+  function finishLogin(res) {
+    if (resendTimer) clearTimeout(resendTimer);
+    state.token = res.token;
+    state.user = res.user;
+    localStorage.setItem('Dhwani_token', res.token);
+    updateHeaderAuthUI();
+    loadNotifications();
+    showToast(`Welcome back, ${state.user.name}!`, 'success');
+
+    const next = state.postLoginRedirect;
+    state.postLoginRedirect = null;
+    if (state.user.role === 'admin') {
+      navigate('/admin');
+    } else {
+      navigate(next || '/my-complaints');
+    }
+  }
+
+  loginForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('loginEmail')?.value.trim();
     const password = document.getElementById('loginPassword')?.value;
+    const submitButton = loginForm.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
 
     try {
       const res = await apiRequest('/api/auth/login', {
@@ -3446,23 +3684,77 @@ function renderLoginPage(loginType = 'citizen') {
         body: JSON.stringify({ email, password, expectedRole: loginType })
       });
 
-      state.token = res.token;
-      state.user = res.user;
-      localStorage.setItem('Dhwani_token', res.token);
-      updateHeaderAuthUI();
-      loadNotifications();
-      showToast(`Welcome back, ${state.user.name}!`, 'success');
-
-      const next = state.postLoginRedirect;
-      state.postLoginRedirect = null;
-      if (state.user.role === 'admin') {
-        navigate('/admin');
+      if (res.otpRequired) {
+        otpChallengeId = res.challengeId;
+        document.getElementById('loginOtpMessage').textContent = `Enter the six-digit sign-in code sent to ${res.maskedEmail}.`;
+        otpStatus.textContent = '';
+        loginForm.hidden = true;
+        otpPanel.hidden = false;
+        document.getElementById('loginLinks').hidden = true;
+        document.getElementById('loginOtpCode')?.focus();
+        startResendCountdown(res.retryAfterSeconds);
       } else {
-        navigate(next || '/my-complaints');
+        finishLogin(res);
       }
     } catch (err) {
       showToast(err.message || 'Login failed. Please check credentials.', 'error');
+    } finally {
+      if (submitButton && loginForm.isConnected) submitButton.disabled = false;
     }
+  });
+
+  document.getElementById('loginOtpForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const codeInput = document.getElementById('loginOtpCode');
+    const verifyButton = e.currentTarget.querySelector('button[type="submit"]');
+    if (!otpChallengeId || !codeInput?.reportValidity()) return;
+    if (verifyButton) verifyButton.disabled = true;
+    otpStatus.textContent = 'Verifying your code…';
+
+    try {
+      const res = await apiRequest('/api/auth/login/otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({ challengeId: otpChallengeId, code: codeInput.value.trim() })
+      });
+      finishLogin(res);
+    } catch (err) {
+      otpStatus.textContent = err.message || 'Could not verify this code. Try again.';
+    } finally {
+      if (verifyButton?.isConnected) verifyButton.disabled = false;
+    }
+  });
+
+  resendButton?.addEventListener('click', async () => {
+    if (!otpChallengeId || resendButton.disabled) return;
+    resendButton.disabled = true;
+    otpStatus.textContent = 'Sending a new code…';
+    try {
+      const res = await apiRequest('/api/auth/login/otp/resend', {
+        method: 'POST',
+        body: JSON.stringify({ challengeId: otpChallengeId })
+      });
+      otpChallengeId = res.challengeId;
+      document.getElementById('loginOtpMessage').textContent = `A new sign-in code was sent to ${res.maskedEmail}.`;
+      otpStatus.textContent = '';
+      document.getElementById('loginOtpCode').value = '';
+      startResendCountdown(res.retryAfterSeconds);
+      document.getElementById('loginOtpCode')?.focus();
+    } catch (err) {
+      otpStatus.textContent = err.message || 'Could not send another code. Try again shortly.';
+      resendButton.disabled = false;
+      resendButton.textContent = 'Resend code';
+    }
+  });
+
+  document.getElementById('loginOtpBack')?.addEventListener('click', () => {
+    if (resendTimer) clearTimeout(resendTimer);
+    otpChallengeId = null;
+    otpPanel.hidden = true;
+    loginForm.hidden = false;
+    document.getElementById('loginLinks').hidden = false;
+    document.getElementById('loginOtpCode').value = '';
+    otpStatus.textContent = '';
+    document.getElementById('loginEmail')?.focus();
   });
 }
 

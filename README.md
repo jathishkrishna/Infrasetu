@@ -24,12 +24,15 @@ The application helps organize reports and communicate progress. City staff rema
 ## How InfraSetu helps residents and civic teams
 
 - **Clearer reports:** A category, location, description, and evidence give staff useful context to assess an issue.
+- **Multilingual report descriptions:** Residents can choose English, Kannada, Tulu, Malayalam, Hindi, or Konkani for the description. On supported browsers, voice typing uses that selected language, and the chosen language is shown with the report.
 - **Easier tracking:** A reference ID and visible status make it easier for residents to follow up without losing the report details.
 - **Shared geographic view:** The map helps residents and staff see issue locations and spot areas with multiple reports.
 - **More transparent progress:** Status updates help residents understand whether a report is newly submitted, under review, assigned, in progress, or resolved.
 - **Better coordination:** A shared report queue gives staff a place to review issues and coordinate action with the appropriate municipal department.
 
 The platform supports civic communication and organization; it does not itself guarantee a response time or resolution. Outcomes depend on municipal review and available resources.
+
+Voice typing uses the browser's speech recognition feature, which is not available in every browser or language. Some browser speech services may process audio outside InfraSetu; the report form explains this before voice typing is started. Residents can always type the description instead.
 
 ## Mangaluru area MLAs
 
@@ -62,9 +65,9 @@ Requirements: Node.js 18 or newer and a configured Supabase project.
 
 3. Open `http://localhost:3000`.
 
-The app uses the Supabase `users`, `sessions`, `complaints`, `counters`, and `notifications` tables. For a fresh or incomplete Supabase database, open `server/schema.sql` and run it in **Supabase Dashboard → SQL Editor** before starting the server. The script safely creates missing tables and the complaint ID counter without deleting existing data. Uploaded evidence is stored in the configured Supabase Storage bucket.
+The app uses the Supabase `users`, `sessions`, `login_otp_challenges`, `complaints`, `counters`, and `notifications` tables. For a fresh or incomplete Supabase database, open `server/schema.sql` and run it in **Supabase Dashboard → SQL Editor** before starting the server. The script safely creates missing tables and the complaint ID counter without deleting existing data. Uploaded evidence is stored in the configured Supabase Storage bucket.
 
-Every report requires a manual description and at least one photo. For a fresh setup, copy [`server/.env.example`](server/.env.example) to `server/.env` and fill in the Supabase settings.
+Every report requires a manual description and at least one photo. For a fresh setup, copy [`server/.env.example`](server/.env.example) to `server/.env` and fill in the Supabase settings and Brevo email settings. Citizen and admin sign-ins require a six-digit email code after the password is accepted. Set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and optionally `BREVO_SENDER_NAME`; the sender address must be verified in Brevo. Keep the API key in the server environment only.
 
 For community upvotes, run [`server/toggle_complaint_vote.sql`](server/toggle_complaint_vote.sql) once in **Supabase Dashboard → SQL Editor**. This creates the database function used to save concurrent votes safely. Vote totals on open pages refresh automatically about every five seconds; no manual page refresh is needed.
 
@@ -76,7 +79,7 @@ Create a **Web Service** connected to this repository with:
 - **Build Command:** `npm install`
 - **Start Command:** `npm start`
 
-Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in the Render service's environment settings. Set `SUPABASE_BUCKET` only if the storage bucket uses a name other than `uploads`. Do not put secret values in the repository or README.
+Set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `BREVO_API_KEY`, and `BREVO_SENDER_EMAIL` in the Render service's environment settings. Set `SUPABASE_BUCKET` only if the storage bucket uses a name other than `uploads`. Set `BREVO_SENDER_NAME` if you want a different sender display name. Run the updated `server/schema.sql` in Supabase before deploying the login change. Do not put secret values in the repository or README.
 
 The Express server serves the frontend files from the repository root, so the service and frontend use the same Render URL. Render can deploy new commits automatically when auto-deploy is enabled for the connected branch.
 

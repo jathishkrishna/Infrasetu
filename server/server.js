@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const db = require('./db');
+const { sendLoginOtp } = require('./email');
 const fraud = require('./fraud');
 const { startSlaSweep } = require('./sla');
 const fileStore = require('./storage');
@@ -119,6 +120,7 @@ const DELETABLE_STATUSES = ['Submitted', 'Verified', 'Rejected'];
 // Areas the report form offers. Anything else sent by a client is ignored
 // (the server then falls back to the area detected from the map pin).
 const AREAS = ['Hampankatta', 'Kadri', 'Kottara', 'Bejai', 'Balmatta', 'Surathkal', 'Kankanady', 'Ullal', 'Panambur', 'Other Mangaluru'];
+const REPORT_LANGUAGE_CODES = new Set(['en-IN', 'kn-IN', 'tcy-IN', 'ml-IN', 'hi-IN', 'kok-IN']);
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -190,6 +192,97 @@ function authLimiter(req, res, next) {
     }
   }
   next();
+}
+
+const LOGIN_OTP_TTL_MS = 5 * 60 * 1000;
+const LOGIN_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const LOGIN_OTP_MAX_ATTEMPTS = 5;
+const LOGIN_OTP_MAX_RESENDS = 3;
+
+function hashLoginOtp(challengeId, code) {
+  return crypto.createHmac('sha256', process.env.SUPABASE_SECRET_KEY)
+    .update(`${challengeId}:${code}`)
+    .digest('hex');
+}
+
+function maskLoginEmail(email) {
+  const [local, domain] = String(email || '').split('@');
+  if (!local || !domain) return 'your email address';
+  return `${local[0]}${local.length > 1 ? '•••' : ''}@${domain}`;
+}
+
+function isMissingLoginOtpTable(error) {
+  return error?.cause?.code === 'PGRST205' && String(error.message || '').includes('login_otp_challenges');
+}
+
+function sendLoginOtpSetupError(res) {
+  console.error('[auth] login_otp_challenges table is missing; run server/schema.sql');
+  return res.status(503).json({ error: 'Email verification needs setup. Run server/schema.sql in Supabase, then try again.' });
+}
+
+function loginOtpPayload(challenge, email, now = Date.now()) {
+  return {
+    otpRequired: true,
+    challengeId: challenge.challenge_id,
+    maskedEmail: maskLoginEmail(email),
+    expiresInSeconds: Math.max(0, Math.ceil((Number(challenge.expires_at) - now) / 1000)),
+    retryAfterSeconds: Math.max(0, Math.ceil((Number(challenge.last_sent_at) + LOGIN_OTP_RESEND_COOLDOWN_MS - now) / 1000))
+  };
+}
+
+async function issueLoginOtp(user, expectedRole, existingChallenge = null) {
+  const now = Date.now();
+  const active = existingChallenge && Number(existingChallenge.expires_at) > now ? existingChallenge : null;
+
+  if (active) {
+    const retryAfterSeconds = Math.max(0, Math.ceil((Number(active.last_sent_at) + LOGIN_OTP_RESEND_COOLDOWN_MS - now) / 1000));
+    if (retryAfterSeconds > 0) return { challenge: active, sent: false };
+    if (Number(active.resend_count) >= LOGIN_OTP_MAX_RESENDS) {
+      const error = new Error('Too many codes requested. Wait for this code to expire, then try again.');
+      error.status = 429;
+      throw error;
+    }
+  }
+
+  const challengeId = active ? active.challenge_id : crypto.randomBytes(32).toString('base64url');
+  const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
+  const otpHash = hashLoginOtp(challengeId, code);
+  const patch = {
+    expected_role: expectedRole,
+    otp_hash: otpHash,
+    created_at: now,
+    expires_at: now + LOGIN_OTP_TTL_MS,
+    last_sent_at: now,
+    attempt_count: 0,
+    resend_count: active ? Number(active.resend_count) + 1 : 0
+  };
+
+  let challenge;
+  if (active) {
+    challenge = await db.updateLoginOtpIfCurrent(active.challenge_id, active.last_sent_at, patch);
+    if (!challenge) {
+      const latest = await db.getLoginOtpByUser(user.id);
+      if (latest && Number(latest.expires_at) > Date.now()) return { challenge: latest, sent: false };
+      const error = new Error('Could not refresh the sign-in code. Please try again.');
+      error.status = 409;
+      throw error;
+    }
+  } else {
+    challenge = await db.saveLoginOtp({
+      challenge_id: challengeId,
+      user_id: user.id,
+      ...patch
+    });
+  }
+
+  try {
+    await sendLoginOtp({ email: user.email, name: user.name, code });
+  } catch (error) {
+    await db.deleteLoginOtp(challenge.challenge_id, otpHash).catch(() => {});
+    throw error;
+  }
+
+  return { challenge, sent: true };
 }
 
 // Delete a report's uploaded photos/videos from disk
@@ -525,9 +618,131 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
     return res.status(403).json({ error: 'This account is not configured as an admin. Contact your system administrator.' });
   }
 
+  try {
+    const expectedOtpRole = expectedRole === 'admin' ? 'admin' : 'any';
+    const existingChallenge = await db.getLoginOtpByUser(user.id);
+    const result = await issueLoginOtp(user, expectedOtpRole, existingChallenge);
+    res.json(loginOtpPayload(result.challenge, user.email));
+  } catch (error) {
+    if (isMissingLoginOtpTable(error)) return sendLoginOtpSetupError(res);
+    if (error.code === 'EMAIL_NOT_CONFIGURED') {
+      console.error('[auth] Brevo login email is not configured');
+      return res.status(503).json({ error: 'Email verification is not configured yet. Please contact the site administrator.' });
+    }
+    if (error.code === 'EMAIL_DELIVERY_FAILED') {
+      return res.status(503).json({ error: 'We could not send your sign-in code. Please try again shortly.' });
+    }
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
+});
+
+app.post('/api/auth/login/otp/verify', authLimiter, async (req, res) => {
+  const challengeId = String(req.body?.challengeId || '').trim();
+  const code = String(req.body?.code || '').trim();
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId) || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ error: 'Enter the six-digit code from your email.' });
+  }
+
+  let challenge;
+  try {
+    challenge = await db.getLoginOtpById(challengeId);
+  } catch (error) {
+    if (isMissingLoginOtpTable(error)) return sendLoginOtpSetupError(res);
+    throw error;
+  }
+  if (!challenge) return res.status(404).json({ error: 'This sign-in code is no longer valid. Sign in again to request a new one.' });
+  const now = Date.now();
+  if (Number(challenge.expires_at) <= now) {
+    await db.deleteLoginOtp(challengeId);
+    return res.status(410).json({ error: 'This code has expired. Sign in again to request a new one.' });
+  }
+  if (Number(challenge.attempt_count) >= LOGIN_OTP_MAX_ATTEMPTS) {
+    await db.deleteLoginOtp(challengeId);
+    return res.status(429).json({ error: 'Too many incorrect codes. Sign in again to request a new one.' });
+  }
+
+  const suppliedHash = hashLoginOtp(challengeId, code);
+  const storedHash = String(challenge.otp_hash || '');
+  const isValid = /^[a-f0-9]{64}$/i.test(storedHash) && crypto.timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(suppliedHash, 'hex'));
+  if (!isValid) {
+    const updated = await db.incrementLoginOtpAttempts(challengeId, Number(challenge.attempt_count));
+    if (!updated) return res.status(409).json({ error: 'The code changed or was already used. Request a new code and try again.' });
+    if (Number(updated.attempt_count) >= LOGIN_OTP_MAX_ATTEMPTS) {
+      await db.deleteLoginOtp(challengeId, updated.otp_hash);
+      return res.status(429).json({ error: 'Too many incorrect codes. Sign in again to request a new one.' });
+    }
+    return res.status(400).json({ error: 'That code is incorrect. Check your email and try again.' });
+  }
+
+  const user = await db.getUserById(challenge.user_id);
+  if (!user || (challenge.expected_role === 'admin' && user.role !== 'admin')) {
+    await db.deleteLoginOtp(challengeId);
+    return res.status(403).json({ error: 'This account can no longer sign in with this code.' });
+  }
+
+  const consumed = await db.consumeLoginOtp(challengeId, Number(challenge.attempt_count), now);
+  if (!consumed) return res.status(409).json({ error: 'This sign-in code was already used or has expired. Request a new one.' });
+
   const token = await db.createSession(user.id);
   const { passwordHash, ...safeUser } = user;
   res.json({ user: safeUser, token });
+});
+
+app.post('/api/auth/login/otp/resend', authLimiter, async (req, res) => {
+  const challengeId = String(req.body?.challengeId || '').trim();
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId)) {
+    return res.status(400).json({ error: 'Sign-in session not found. Start again.' });
+  }
+
+  let challenge;
+  try {
+    challenge = await db.getLoginOtpById(challengeId);
+  } catch (error) {
+    if (isMissingLoginOtpTable(error)) return sendLoginOtpSetupError(res);
+    throw error;
+  }
+  if (!challenge) return res.status(404).json({ error: 'This sign-in session has ended. Sign in again to request a new code.' });
+  const now = Date.now();
+  if (Number(challenge.expires_at) <= now) {
+    await db.deleteLoginOtp(challengeId);
+    return res.status(410).json({ error: 'This code has expired. Sign in again to request a new one.' });
+  }
+  if (Number(challenge.attempt_count) >= LOGIN_OTP_MAX_ATTEMPTS) {
+    await db.deleteLoginOtp(challengeId);
+    return res.status(429).json({ error: 'Too many incorrect codes. Sign in again to request a new one.' });
+  }
+
+  const retryAfterSeconds = Math.max(0, Math.ceil((Number(challenge.last_sent_at) + LOGIN_OTP_RESEND_COOLDOWN_MS - now) / 1000));
+  if (retryAfterSeconds > 0) {
+    return res.status(429).json({ error: `Please wait ${retryAfterSeconds} seconds before requesting another code.`, retryAfterSeconds });
+  }
+
+  const user = await db.getUserById(challenge.user_id);
+  if (!user) {
+    await db.deleteLoginOtp(challengeId);
+    return res.status(404).json({ error: 'Account not found. Sign in again to continue.' });
+  }
+
+  try {
+    const result = await issueLoginOtp(user, challenge.expected_role, challenge);
+    if (!result.sent) {
+      const wait = Math.max(1, Math.ceil((Number(result.challenge.last_sent_at) + LOGIN_OTP_RESEND_COOLDOWN_MS - Date.now()) / 1000));
+      return res.status(429).json({ error: `Please wait ${wait} seconds before requesting another code.`, retryAfterSeconds: wait });
+    }
+    res.json(loginOtpPayload(result.challenge, user.email));
+  } catch (error) {
+    if (isMissingLoginOtpTable(error)) return sendLoginOtpSetupError(res);
+    if (error.code === 'EMAIL_NOT_CONFIGURED') {
+      console.error('[auth] Brevo login email is not configured');
+      return res.status(503).json({ error: 'Email verification is not configured yet. Please contact the site administrator.' });
+    }
+    if (error.code === 'EMAIL_DELIVERY_FAILED') {
+      return res.status(503).json({ error: 'We could not send your sign-in code. Please try again shortly.' });
+    }
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
 });
 
 app.get('/api/auth/me', async (req, res) => {
@@ -619,7 +834,7 @@ app.post('/api/complaints', requireAuth, upload.array('files', 5), async (req, r
   const files = req.files || [];
   const {
     title, category, area: rawArea, landmark, description,
-    descriptionEnglish, phone, priority, lat, lng, photos, videos
+    descriptionLanguage, descriptionEnglish, phone, priority, lat, lng, photos, videos
   } = req.body || {};
 
   // Only accept an area from the known list; otherwise it is derived from the map pin below
@@ -636,6 +851,11 @@ app.post('/api/complaints', requireAuth, upload.array('files', 5), async (req, r
     console.warn('[complaints] rejected, missing:', missing.join(', '), '| received fields:', Object.keys(req.body || {}), '| files:', files.length);
     discardFiles(files);
     return res.status(400).json({ error: `Missing required field(s): ${missing.join(', ')}.` });
+  }
+  const reportLanguage = String(descriptionLanguage || 'en-IN').trim();
+  if (!REPORT_LANGUAGE_CODES.has(reportLanguage)) {
+    discardFiles(files);
+    return res.status(400).json({ error: 'Choose a supported report language.' });
   }
   // Only known categories are accepted (the category text is shown to officers)
   if (!Object.prototype.hasOwnProperty.call(CATEGORY_MAP, category)) {
@@ -707,6 +927,7 @@ app.post('/api/complaints', requireAuth, upload.array('files', 5), async (req, r
     area: finalArea,
     landmark: landmark ? String(landmark).trim() : '',
     description: String(description).trim(),
+    descriptionLanguage: reportLanguage,
     descriptionEnglish: cleanText(descriptionEnglish, 500),
     name: reporterName,
     phone: reporterPhone,

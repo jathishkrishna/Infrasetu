@@ -20,6 +20,18 @@ create table if not exists public.sessions (
   created_at bigint not null
 );
 
+create table if not exists public.login_otp_challenges (
+  challenge_id text primary key,
+  user_id text not null unique references public.users(id) on delete cascade,
+  expected_role text not null default 'any',
+  otp_hash text not null,
+  created_at bigint not null,
+  expires_at bigint not null,
+  last_sent_at bigint not null,
+  attempt_count integer not null default 0 check (attempt_count >= 0),
+  resend_count integer not null default 0 check (resend_count >= 0)
+);
+
 create table if not exists public.complaints (
   id text primary key,
   status text not null default 'Submitted',
@@ -55,6 +67,7 @@ create index if not exists complaints_status_idx on public.complaints (status);
 create index if not exists complaints_category_idx on public.complaints (category);
 create index if not exists notifications_user_created_idx on public.notifications (user_id, created_at desc);
 create index if not exists sessions_user_id_idx on public.sessions (user_id);
+create index if not exists login_otp_expires_at_idx on public.login_otp_challenges (expires_at);
 
 create or replace function public.next_complaint_number(p_year text)
 returns bigint
@@ -80,13 +93,14 @@ $$;
 
 alter table public.users enable row level security;
 alter table public.sessions enable row level security;
+alter table public.login_otp_challenges enable row level security;
 alter table public.complaints enable row level security;
 alter table public.notifications enable row level security;
 alter table public.counters enable row level security;
 
 grant usage on schema public to service_role;
 grant select, insert, update, delete on public.users, public.sessions, public.complaints,
-  public.notifications, public.counters to service_role;
+  public.login_otp_challenges, public.notifications, public.counters to service_role;
 revoke all on function public.next_complaint_number(text) from public;
 grant execute on function public.next_complaint_number(text) to service_role;
 

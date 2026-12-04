@@ -247,6 +247,57 @@ module.exports = {
     return verifyPassword(password, u.passwordHash) ? u : null;
   },
 
+  // ---------------- Login OTP challenges ----------------
+  getLoginOtpByUser: async (userId) => {
+    if (!userId) return null;
+    return must(await sb.from('login_otp_challenges').select('*').eq('user_id', userId).maybeSingle(), 'read login OTP challenge');
+  },
+
+  getLoginOtpById: async (challengeId) => {
+    if (!challengeId) return null;
+    return must(await sb.from('login_otp_challenges').select('*').eq('challenge_id', challengeId).maybeSingle(), 'read login OTP challenge');
+  },
+
+  saveLoginOtp: async (challenge) => must(
+    await sb.from('login_otp_challenges').upsert(challenge, { onConflict: 'user_id' }).select().single(),
+    'save login OTP challenge'
+  ),
+
+  updateLoginOtpIfCurrent: async (challengeId, lastSentAt, patch) => {
+    const rows = must(await sb.from('login_otp_challenges')
+      .update(patch)
+      .eq('challenge_id', challengeId)
+      .eq('last_sent_at', lastSentAt)
+      .select(), 'update login OTP challenge');
+    return rows[0] || null;
+  },
+
+  incrementLoginOtpAttempts: async (challengeId, attemptCount) => {
+    const rows = must(await sb.from('login_otp_challenges')
+      .update({ attempt_count: attemptCount + 1 })
+      .eq('challenge_id', challengeId)
+      .eq('attempt_count', attemptCount)
+      .select(), 'update login OTP attempts');
+    return rows[0] || null;
+  },
+
+  consumeLoginOtp: async (challengeId, attemptCount, now) => {
+    const rows = must(await sb.from('login_otp_challenges')
+      .delete()
+      .eq('challenge_id', challengeId)
+      .eq('attempt_count', attemptCount)
+      .gt('expires_at', now)
+      .select(), 'consume login OTP challenge');
+    return rows[0] || null;
+  },
+
+  deleteLoginOtp: async (challengeId, otpHash) => {
+    if (!challengeId) return;
+    let query = sb.from('login_otp_challenges').delete().eq('challenge_id', challengeId);
+    if (otpHash) query = query.eq('otp_hash', otpHash);
+    must(await query, 'delete login OTP challenge');
+  },
+
   // ---------------- Sessions ----------------
   createSession: async (userId) => {
     const token = `cpsess_${crypto.randomBytes(24).toString('hex')}`;
