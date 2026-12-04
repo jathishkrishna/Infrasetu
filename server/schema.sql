@@ -87,6 +87,20 @@ create table if not exists public.counters (
   value bigint not null default 0 check (value >= 0)
 );
 
+-- Older projects may already have a counters table without the value column.
+-- Add it safely, then seed each year's counter from existing complaint IDs so
+-- the next generated ID cannot collide with a report already in the database.
+alter table public.counters
+  add column if not exists value bigint not null default 0 check (value >= 0);
+
+insert into public.counters as existing (year, value)
+select split_part(c.id, '-', 2), max(split_part(c.id, '-', 3)::bigint)
+from public.complaints as c
+where c.id ~ '^CP-[0-9]{4}-[0-9]+$'
+group by split_part(c.id, '-', 2)
+on conflict (year) do update
+set value = greatest(existing.value, excluded.value);
+
 create index if not exists complaints_created_at_idx on public.complaints (created_at desc);
 create index if not exists complaints_reporter_created_idx on public.complaints (reporter_id, created_at desc);
 create index if not exists complaints_status_idx on public.complaints (status);
